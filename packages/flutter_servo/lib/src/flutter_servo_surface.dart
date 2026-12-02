@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -54,6 +55,23 @@ class FlutterServoController {
       _attached._load(FlutterServoContentType.html, html);
 
   Future<bool> goBack() => _attached._navigate('goBack');
+
+  /// Select a persistent WebView in this texture (Linux Servo backend).
+  /// Tab zero is the initial page. New IDs open about:blank.
+  Future<bool> selectTab(int id, {bool closePrevious = false}) async {
+    if (id < 0) throw RangeError.value(id);
+    final surface = _attached;
+    if (defaultTargetPlatform != TargetPlatform.linux ||
+        _BackendSurfaceState._nativeOwner != surface ||
+        surface._nativeKey.currentState?._textureId == null) {
+      return false;
+    }
+    return await _FlutterServoSurfaceState._channel.invokeMethod<bool>(
+          'selectTab',
+          [id, closePrevious],
+        ) ??
+        false;
+  }
 
   Future<bool> goForward() => _attached._navigate('goForward');
 

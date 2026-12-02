@@ -240,7 +240,16 @@ impl WebViewDelegate for SessionDelegate {
     }
 }
 
+struct ParkedTab {
+    webview: Option<WebView>,
+    delegate: Rc<SessionDelegate>,
+    content: SessionContent,
+    pending_navigation: bool,
+}
+
 struct ServoRenderSession {
+    active_tab: u64,
+    parked: std::collections::HashMap<u64, ParkedTab>,
     ephemeral_storage: bool,
     cookie_clear_pending: Rc<Cell<bool>>,
     cookie_clear_done: Rc<Cell<Option<u64>>>,
@@ -348,6 +357,8 @@ impl ServoRenderSession {
         });
 
         Ok(Self {
+            active_tab: 0,
+            parked: Default::default(),
             cookie_clear_pending: Default::default(),
             ephemeral_storage,
             cookie_clear_done: Default::default(),
@@ -370,6 +381,53 @@ impl ServoRenderSession {
             #[cfg(target_os = "linux")]
             wake_signal,
         })
+    }
+
+    fn select_tab(&mut self, id: u64, close_previous: bool) -> bool {
+        if id == self.active_tab {
+            return !close_previous;
+        }
+        let next = self.parked.remove(&id).unwrap_or_else(|| ParkedTab {
+            webview: None,
+            delegate: Rc::new(SessionDelegate {
+                allowed_origins: self.delegate.allowed_origins.clone(),
+                host_navigation_policy: self.delegate.host_navigation_policy.clone(),
+                ..Default::default()
+            }),
+            content: SessionContent::Url(Url::parse("about:blank").unwrap()),
+            pending_navigation: true,
+        });
+        if let Some(view) = &self.webview {
+            view.set_focused(false);
+            view.set_accessibility_active(false);
+            view.hide();
+        }
+        self.delegate.controls.borrow_mut().reset();
+        let previous = ParkedTab {
+            webview: std::mem::replace(&mut self.webview, next.webview),
+            delegate: std::mem::replace(&mut self.delegate, next.delegate),
+            content: std::mem::replace(&mut self.content, next.content),
+            pending_navigation: std::mem::replace(
+                &mut self.pending_navigation,
+                next.pending_navigation,
+            ),
+        };
+        if !close_previous {
+            self.parked.insert(self.active_tab, previous);
+        }
+        self.active_tab = id;
+        *self.keyboard.get_mut() = Default::default();
+        if let Some(view) = &self.webview {
+            view.show();
+            view.resize(self.size);
+            view.set_hidpi_scale_factor(Scale::new(self.display_scale));
+            view.set_page_zoom(self.page_zoom);
+            let root = view.set_accessibility_active(self.accessibility_enabled.get());
+            self.delegate.accessibility.borrow_mut().set_root(root);
+        }
+        self.delegate.mark_frame_dirty();
+        self.wake_pending.store(true, Ordering::Relaxed);
+        true
     }
 
     fn set_url(&mut self, url: &str) -> bool {
@@ -773,6 +831,7 @@ impl Drop for ServoRenderSession {
             // Flutter may have changed the current GL context since the last paint.
             let _ = context.make_current();
         }
+        self.parked.clear();
         let _ = self.webview.take();
         // Servo's destructor drains its shutdown protocol; an arbitrary delay adds
         // latency without proving its threads have stopped.

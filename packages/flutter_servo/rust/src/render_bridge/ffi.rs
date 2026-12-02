@@ -117,6 +117,18 @@ pub unsafe extern "C" fn flutter_servo_session_set_html(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_select_tab(
+    session: *mut c_void,
+    id: u64,
+    close_previous: bool,
+) -> bool {
+    session
+        .cast::<ServoRenderSession>()
+        .as_mut()
+        .is_some_and(|s| s.select_tab(id, close_previous))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn flutter_servo_session_go_back(session: *mut c_void) -> bool {
     session
         .cast::<ServoRenderSession>()

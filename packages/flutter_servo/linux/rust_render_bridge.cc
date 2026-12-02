@@ -356,6 +356,13 @@ bool rust_render_bridge_set_html(RustRenderBridge* self,
          session != nullptr && self->session_set_html(session, html);
 }
 
+bool rust_render_bridge_select_tab(RustRenderBridge* self, void* session, uint64_t id, bool close_previous) {
+  if (!self || !session) return false;
+  auto select = resolve_symbol<bool (*)(void*, uint64_t, bool)>(
+      self->handle ? self->handle : RTLD_DEFAULT, "flutter_servo_session_select_tab");
+  return select && select(session, id, close_previous);
+}
+
 bool rust_render_bridge_go_back(RustRenderBridge* self,
                                 RustRenderSessionHandle session) {
   return self != nullptr && self->session_go_back != nullptr &&
