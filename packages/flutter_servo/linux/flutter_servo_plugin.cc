@@ -846,6 +846,25 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
     response = handle_resize_texture(plugin, method_call);
   } else if (strcmp(method, "refreshTexture") == 0) {
     response = handle_refresh_texture(plugin);
+  } else if (strcmp(method, "selectTab") == 0) {
+    FlValue* args = fl_method_call_get_args(method_call);
+    bool accepted = false;
+    if (fl_value_get_type(args) == FL_VALUE_TYPE_LIST && fl_value_get_length(args) == 2) {
+      FlValue* id = fl_value_get_list_value(args, 0);
+      FlValue* close = fl_value_get_list_value(args, 1);
+      accepted = fl_value_get_type(id) == FL_VALUE_TYPE_INT && fl_value_get_int(id) >= 0 &&
+          fl_value_get_type(close) == FL_VALUE_TYPE_BOOL &&
+          rust_render_bridge_select_tab(plugin->rust_render_bridge, plugin->session,
+              fl_value_get_int(id), fl_value_get_bool(close));
+    }
+    if (accepted) {
+      plugin->navigation_state.clear();
+      plugin->load_progress = -1;
+      render_texture(plugin);
+      schedule_servo_frame(plugin);
+    }
+    g_autoptr(FlValue) result = fl_value_new_bool(accepted);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
   } else if (strcmp(method, "goBack") == 0) {
     response = handle_navigation_command(plugin, "back");
   } else if (strcmp(method, "goForward") == 0) {

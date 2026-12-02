@@ -31,6 +31,7 @@ bool rust_render_bridge_set_html(RustRenderBridge* self,
                                  RustRenderSessionHandle session,
                                  const char* html);
 
+bool rust_render_bridge_select_tab(RustRenderBridge* self, void* session, uint64_t id, bool close_previous);
 bool rust_render_bridge_go_back(RustRenderBridge* self,
                                 RustRenderSessionHandle session);
 

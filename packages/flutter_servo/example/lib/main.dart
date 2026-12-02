@@ -61,6 +61,52 @@ class BrowserPage extends StatefulWidget {
 
 class _BrowserPageState extends State<BrowserPage> {
   final _surfaceController = FlutterServoController();
+  final _tabs = <int>[0];
+  int _currentTab = 0;
+  int _nextTab = 1;
+  bool _switching = false;
+  final _addresses = <int, String>{};
+
+  Future<void> _selectTab(int id, {bool close = false}) async {
+    if (_switching || !_surfaceController.isAttached || id == _currentTab) {
+      return;
+    }
+    _switching = true;
+    final old = _currentTab;
+    _addresses[old] = _addressController.text;
+    _demoLoadGeneration++;
+    _addressFocusNode.unfocus();
+    try {
+      final accepted = await _surfaceController.selectTab(
+        id,
+        closePrevious: close,
+      );
+      if (!mounted) return;
+      if (!accepted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Tab switching requires an active Linux renderer with tab support.',
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() {
+        if (!_tabs.contains(id)) _tabs.add(id);
+        if (close) {
+          _tabs.remove(old);
+          _addresses.remove(old);
+        }
+        _currentTab = id;
+        _surfaceError = null;
+        _addressController.text = _addresses[id] ?? 'about:blank';
+      });
+    } finally {
+      _switching = false;
+    }
+  }
+
   static const _bookmarksKey = 'browser.bookmarks';
 
   late final TextEditingController _addressController = TextEditingController(
@@ -444,6 +490,38 @@ class _BrowserPageState extends State<BrowserPage> {
             child: Column(
               children: [
                 _BrowserIdentity(isLoading: _isLoading),
+                if (Platform.isLinux)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final id in _tabs)
+                          ChoiceChip(
+                            label: Text('Tab ${id + 1}'),
+                            selected: id == _currentTab,
+                            onSelected: (_) => _selectTab(id),
+                          ),
+                        IconButton(
+                          tooltip: 'New tab',
+                          icon: const Icon(Icons.add),
+                          onPressed: () => _selectTab(_nextTab++),
+                        ),
+                        IconButton(
+                          tooltip: 'Close tab',
+                          icon: const Icon(Icons.close),
+                          onPressed: _tabs.length < 2
+                              ? null
+                              : () {
+                                  final index = _tabs.indexOf(_currentTab);
+                                  _selectTab(
+                                    _tabs[index == 0 ? 1 : index - 1],
+                                    close: true,
+                                  );
+                                },
+                        ),
+                      ],
+                    ),
+                  ),
                 _BrowserToolbar(
                   addressController: _addressController,
                   addressFocusNode: _addressFocusNode,
