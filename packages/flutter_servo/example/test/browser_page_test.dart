@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_servo/flutter_servo.dart';
@@ -45,6 +46,67 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  if (Platform.isLinux || Platform.isWindows) {
+    testServoWidgets('dragging a tab keeps the selected WebView', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.method == 'createTexture' ||
+                call.method == 'resizeTexture') {
+              return 1;
+            }
+            return true;
+          });
+      await tester.pumpWidget(const ServoBrowserApp());
+      await tester.pump();
+      await tester.tap(find.byTooltip('New tab'));
+      await tester.pump();
+      final before = calls
+          .where(
+            (call) => ['selectTab', 'setUrl', 'setHtml'].contains(call.method),
+          )
+          .length;
+      expect(
+        tester.getCenter(find.text('Tab 1')).dx,
+        lessThan(tester.getCenter(find.text('Tab 2')).dx),
+      );
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-drag-0'))),
+      );
+      await tester.pump();
+      await drag.moveBy(const Offset(104, 0));
+      await tester.pump(const Duration(milliseconds: 300));
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(
+        tester.getCenter(find.text('Tab 2')).dx,
+        lessThan(tester.getCenter(find.text('Tab 1')).dx),
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.ancestor(
+                of: find.text('Tab 2'),
+                matching: find.byType(ChoiceChip),
+              ),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(
+        calls.where(
+          (call) => ['selectTab', 'setUrl', 'setHtml'].contains(call.method),
+        ),
+        hasLength(before),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   for (final demo in BrowserDemo.values) {
     testServoWidgets('opens ${demo.id} as bundled HTML on a phone viewport', (
