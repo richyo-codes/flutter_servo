@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -28,6 +31,10 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    const char* trace = std::getenv("FLUTTER_SERVO_TRACE_STARTUP");
+    if (trace && std::string(trace) == "1") {
+      std::fputs("servo-startup flutter_shell_frame\n", stderr);
+    }
     this->Show();
   });
 

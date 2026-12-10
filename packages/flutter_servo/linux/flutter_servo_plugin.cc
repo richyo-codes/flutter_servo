@@ -36,6 +36,8 @@ struct _FlutterServoPlugin {
   int wake_fd;
   int load_progress;
   bool has_frame;
+  bool trace_startup;
+  bool traced_first_frame;
   float display_scale;
   float page_zoom;
   ServoNavigationState navigation_state;
@@ -259,6 +261,11 @@ static bool render_texture(FlutterServoPlugin* self) {
   }
 
   if (rendered) {
+    if (self->trace_startup && !self->traced_first_frame) {
+      self->traced_first_frame = true;
+      g_printerr("servo-startup texture_published\n");
+      servo_texture_trace_first_frame(self->texture);
+    }
     fl_texture_registrar_mark_texture_frame_available(self->texture_registrar,
                                                       FL_TEXTURE(self->texture));
   }
@@ -830,6 +837,7 @@ static void flutter_servo_plugin_init(FlutterServoPlugin* self) {
   self->wake_source_id = 0;
   self->wake_fd = -1;
   self->load_progress = -1;
+  self->trace_startup = g_strcmp0(g_getenv("FLUTTER_SERVO_TRACE_STARTUP"), "1") == 0;
   self->display_scale = 1.0f;
   self->page_zoom = 1.0f;
   self->navigation_state = {};

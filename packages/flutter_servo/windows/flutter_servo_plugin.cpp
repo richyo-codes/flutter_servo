@@ -6,6 +6,8 @@
 #include <flutter/texture_registrar.h>
 
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -51,6 +53,12 @@ struct Frame {
 struct TextureState {
   std::mutex mutex;
   std::shared_ptr<Frame> frame;
+  const bool trace_startup = [] {
+    const char *value = std::getenv("FLUTTER_SERVO_TRACE_STARTUP");
+    return value && std::string(value) == "1";
+  }();
+  bool traced_publish = false;
+  bool traced_acquire = false;
 
   const FlutterDesktopPixelBuffer *Acquire() {
     struct Lease {
@@ -68,6 +76,10 @@ struct TextureState {
       delete static_cast<Lease *>(context);
     };
     lease->buffer.release_context = lease;
+    if (trace_startup && !traced_acquire) {
+      traced_acquire = true;
+      std::fputs("servo-startup texture_acquired upload\n", stderr);
+    }
     return &lease->buffer;
   }
 };
@@ -234,6 +246,10 @@ private:
         {
           std::lock_guard<std::mutex> lock(state_->mutex);
           state_->frame = std::move(frame);
+          if (state_->trace_startup && !state_->traced_publish) {
+            state_->traced_publish = true;
+            std::fputs("servo-startup texture_published\n", stderr);
+          }
         }
         registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
         if (!has_frame_) {
