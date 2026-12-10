@@ -956,7 +956,9 @@ class _BrowserViewport extends StatelessWidget {
                 ),
               ),
             ),
-          if (error == null && loadProgress == FlutterServoLoadProgress.started)
+          if (error == null &&
+              (loadProgress == FlutterServoLoadProgress.started ||
+                  loadProgress == FlutterServoLoadProgress.firstFrame))
             const Positioned(
               top: 0,
               left: 0,
