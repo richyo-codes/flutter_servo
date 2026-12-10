@@ -19,6 +19,7 @@ struct RustBridge {
   bool (*set_viewport_scale)(void *, float, float) = nullptr;
   bool (*set_html)(void *, const char *) = nullptr;
   bool (*go_back)(void *) = nullptr;
+  bool (*select_tab)(void *, uint64_t, bool) = nullptr;
   bool (*go_forward)(void *) = nullptr;
   bool (*reload)(void *) = nullptr;
   bool (*is_animating)(const void *) = nullptr;
