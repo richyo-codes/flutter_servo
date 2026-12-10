@@ -128,6 +128,15 @@ impl SessionDelegate {
 
 impl WebViewDelegate for SessionDelegate {
     fn load_web_resource(&self, _webview: WebView, load: servo::WebResourceLoad) {
+        if load.request().is_for_main_frame
+            && std::env::var("FLUTTER_SERVO_TRACE_STARTUP").as_deref() == Ok("1")
+        {
+            if load.request().is_redirect {
+                render_log!("servo-startup document_redirect");
+            } else {
+                render_log!("servo-startup document_request");
+            }
+        }
         if load.request().is_redirect
             && (self.host_navigation_policy.get() || self.allowed_origins.is_some())
         {

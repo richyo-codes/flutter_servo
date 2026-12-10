@@ -18,6 +18,7 @@ struct _ServoTexture {
   uint32_t front_height;
   bool upload_pending;
   GBytes* published_bytes;
+  bool trace_first_frame;
   GMutex buffer_mutex;
   GLuint texture_id;
   uint32_t texture_width;
@@ -182,7 +183,17 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
   *name = self->texture_id;
   *width = self->front_width;
   *height = self->front_height;
+  if (self->trace_first_frame) {
+    self->trace_first_frame = false;
+    g_printerr("servo-startup texture_acquired %s\n",
+               self->shared_frame ? "shared" : "upload");
+  }
   return TRUE;
+}
+
+void servo_texture_trace_first_frame(ServoTexture* self) {
+  const ScopedMutexLock lock(&self->buffer_mutex);
+  self->trace_first_frame = true;
 }
 
 static void servo_texture_class_init(ServoTextureClass* klass) {
