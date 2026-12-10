@@ -312,10 +312,16 @@ RustRenderSessionHandle rust_render_bridge_create_session(
     RustRenderBridge* self,
     const char* http_proxy_uri,
     const char* https_proxy_uri,
-    const char* no_proxy) {
+    const char* no_proxy, const char* user_agent) {
   if (self == nullptr || self->session_new == nullptr) {
     g_warning("flutter_servo: rust bridge cannot create session");
     return nullptr;
+  }
+  if (user_agent) {
+    auto create = resolve_symbol<void* (*)(const char*, const char*, const char*, const char*)>(
+        self->handle ? self->handle : RTLD_DEFAULT, "flutter_servo_session_new_with_user_agent");
+    if (!create) g_warning("User-agent override requires a newer Servo library");
+    return create ? create(http_proxy_uri, https_proxy_uri, no_proxy, user_agent) : nullptr;
   }
   RustRenderSessionHandle session =
       self->session_new(http_proxy_uri, https_proxy_uri, no_proxy);

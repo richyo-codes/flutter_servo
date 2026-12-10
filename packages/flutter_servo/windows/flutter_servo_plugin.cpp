@@ -167,10 +167,15 @@ private:
         return false;
       }
     }
-    session_ =
-        bridge_->session_new(http_proxy_ ? http_proxy_->c_str() : nullptr,
-                             https_proxy_ ? https_proxy_->c_str() : nullptr,
-                             no_proxy_ ? no_proxy_->c_str() : nullptr);
+    const auto http = http_proxy_ ? http_proxy_->c_str() : nullptr;
+    const auto https = https_proxy_ ? https_proxy_->c_str() : nullptr;
+    const auto bypass = no_proxy_ ? no_proxy_->c_str() : nullptr;
+    if (user_agent_ && !bridge_->session_new_with_user_agent) {
+      error = "User-agent override requires a newer Servo library.";
+      return false;
+    }
+    session_ = user_agent_ ? bridge_->session_new_with_user_agent(http, https, bypass, user_agent_->c_str())
+                           : bridge_->session_new(http, https, bypass);
     if (!session_) {
       error = "Servo initialization failed. See the native console output.";
       return false;
@@ -327,6 +332,20 @@ private:
       if (has_frame_)
         Notify("frameAvailable");
       result->Success(Value(texture_id_));
+      return;
+    }
+    if (method == "setUserAgent") {
+      const auto *text = args ? std::get_if<std::string>(args) : nullptr;
+      if (!text) {
+        invalid();
+        return;
+      }
+      if (session_) {
+        result->Error("session-locked", "Set the user agent before loading the first page.");
+        return;
+      }
+      user_agent_ = *text;
+      result->Success();
       return;
     }
     if (method == "setProxySettings") {
@@ -532,6 +551,7 @@ private:
   bool has_frame_ = false, closing_ = false, animation_timer_ = false;
   List navigation_;
   std::optional<std::string> http_proxy_, https_proxy_, no_proxy_;
+  std::optional<std::string> user_agent_;
 };
 } // namespace flutter_servo
 

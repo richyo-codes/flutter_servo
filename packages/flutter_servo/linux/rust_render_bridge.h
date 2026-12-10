@@ -16,7 +16,7 @@ RustRenderSessionHandle rust_render_bridge_create_session(
     RustRenderBridge* self,
     const char* http_proxy_uri,
     const char* https_proxy_uri,
-    const char* no_proxy);
+    const char* no_proxy, const char* user_agent = nullptr);
 
 void rust_render_bridge_destroy_session(RustRenderBridge* self,
                                         RustRenderSessionHandle session);

@@ -272,7 +272,7 @@ struct ServoRenderSession {
 }
 
 impl ServoRenderSession {
-    fn new(proxy_overrides: ProxyOverrides) -> Result<Self, String> {
+    fn new(proxy_overrides: ProxyOverrides, user_agent: Option<String>) -> Result<Self, String> {
         let opts = storage_options(std::env::var_os("FLUTTER_SERVO_EPHEMERAL").as_deref())?;
         let ephemeral_storage = opts.temporary_storage && opts.config_dir.is_none();
         let allowed_origins = std::env::var_os("FLUTTER_SERVO_ALLOWED_ORIGINS")
@@ -321,6 +321,9 @@ impl ServoRenderSession {
         );
 
         let mut preferences = Preferences::default();
+        if let Some(user_agent) = user_agent {
+            preferences.user_agent = user_agent;
+        }
         preferences.accessibility_enabled = true;
         if let Some(http_proxy_uri) = proxy_overrides.http_proxy_uri {
             preferences.network_http_proxy_uri = http_proxy_uri;

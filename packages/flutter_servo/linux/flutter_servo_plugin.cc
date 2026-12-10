@@ -28,6 +28,7 @@ struct _FlutterServoPlugin {
   RustRenderSessionHandle session;
   FlMethodChannel* method_channel;
   gchar* http_proxy_uri;
+  gchar* user_agent;
   gchar* https_proxy_uri;
   gchar* no_proxy;
   guint frame_source_id;
@@ -204,7 +205,7 @@ static bool ensure_session(FlutterServoPlugin* self) {
 
   g_message("flutter_servo: linux plugin creating Rust render session");
   self->session = rust_render_bridge_create_session(
-      self->rust_render_bridge, self->http_proxy_uri, self->https_proxy_uri, self->no_proxy);
+      self->rust_render_bridge, self->http_proxy_uri, self->https_proxy_uri, self->no_proxy, self->user_agent);
   if (self->session == nullptr) {
     g_warning("flutter_servo: linux plugin failed to create Rust render session");
   }
@@ -804,6 +805,7 @@ static void flutter_servo_plugin_dispose(GObject* object) {
   self->rust_render_bridge = nullptr;
   g_clear_object(&self->method_channel);
   g_clear_pointer(&self->http_proxy_uri, g_free);
+  g_clear_pointer(&self->user_agent, g_free);
   g_clear_pointer(&self->https_proxy_uri, g_free);
   g_clear_pointer(&self->no_proxy, g_free);
   self->navigation_state.clear();
@@ -875,6 +877,16 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
     response = handle_set_url(plugin, method_call, strcmp(method, "setPolicyUrl") == 0);
   } else if (strcmp(method, "setHtml") == 0) {
     response = handle_set_html(plugin, method_call);
+  } else if (strcmp(method, "setUserAgent") == 0) {
+    FlValue* args = fl_method_call_get_args(method_call);
+    if (plugin->session || fl_value_get_type(args) != FL_VALUE_TYPE_STRING) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          plugin->session ? "session-locked" : "invalid-argument",
+          "Set a user-agent string before loading the first page.", nullptr));
+    } else {
+      set_string_override(&plugin->user_agent, fl_value_get_string(args));
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    }
   } else if (strcmp(method, "setProxySettings") == 0) {
     response = handle_set_proxy_settings(plugin, method_call);
   } else if (strcmp(method, "notifyMouseMove") == 0) {
