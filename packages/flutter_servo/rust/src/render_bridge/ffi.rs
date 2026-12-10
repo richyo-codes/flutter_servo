@@ -29,13 +29,36 @@ pub unsafe extern "C" fn flutter_servo_session_new(
     https_proxy_uri: *const c_char,
     no_proxy: *const c_char,
 ) -> *mut c_void {
+    flutter_servo_session_new_with_user_agent(
+        http_proxy_uri,
+        https_proxy_uri,
+        no_proxy,
+        std::ptr::null(),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_new_with_user_agent(
+    http_proxy_uri: *const c_char,
+    https_proxy_uri: *const c_char,
+    no_proxy: *const c_char,
+    user_agent: *const c_char,
+) -> *mut c_void {
+    let ua = optional_c_string(user_agent);
+    if !user_agent.is_null()
+        && ua
+            .as_ref()
+            .is_none_or(|s| s.trim().is_empty() || !s.bytes().all(|b| (0x20..=0x7e).contains(&b)))
+    {
+        return null_mut();
+    }
     render_log!("flutter_servo: ffi session_new invoked");
     let proxy_overrides = ProxyOverrides {
         http_proxy_uri: optional_c_string(http_proxy_uri),
         https_proxy_uri: optional_c_string(https_proxy_uri),
         no_proxy: optional_c_string(no_proxy),
     };
-    match std::panic::catch_unwind(|| ServoRenderSession::new(proxy_overrides)) {
+    match std::panic::catch_unwind(|| ServoRenderSession::new(proxy_overrides, ua)) {
         Ok(Ok(session)) => {
             render_log!("flutter_servo: ffi session_new success");
             Box::into_raw(Box::new(session)).cast()

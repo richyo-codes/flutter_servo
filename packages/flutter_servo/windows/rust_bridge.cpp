@@ -79,6 +79,10 @@ bool RustBridge::Load(std::string &error) {
   SERVO_SYMBOL(control_event_free, "control_event_free")
   SERVO_SYMBOL(control_response, "session_control_response")
 #undef SERVO_SYMBOL
+  const auto ua_address =
+      GetProcAddress(module, "flutter_servo_session_new_with_user_agent");
+  static_assert(sizeof(session_new_with_user_agent) == sizeof(ua_address));
+  std::memcpy(&session_new_with_user_agent, &ua_address, sizeof(ua_address));
   const auto tab_address =
       GetProcAddress(module, "flutter_servo_session_select_tab");
   static_assert(sizeof(select_tab) == sizeof(tab_address));

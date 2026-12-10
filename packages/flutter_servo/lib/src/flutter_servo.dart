@@ -6,7 +6,24 @@ class FlutterServo {
 
   static Future<void> init({
     FlutterServoBackend backend = FlutterServoBackend.auto,
+    String? userAgent,
   }) async {
+    if (userAgent != null) {
+      if (userAgent.trim().isEmpty ||
+          userAgent.codeUnits.any((c) => c < 0x20 || c > 0x7e)) {
+        throw ArgumentError.value(
+          userAgent,
+          'userAgent',
+          'Expected printable ASCII.',
+        );
+      }
+      if (resolveFlutterServoBackend(backend) != FlutterServoBackend.servo) {
+        throw UnsupportedError(
+          'User-agent overrides require the Servo backend.',
+        );
+      }
+      await _channel.invokeMethod<void>('setUserAgent', userAgent);
+    }
     BackendSession.preference = backend;
   }
 

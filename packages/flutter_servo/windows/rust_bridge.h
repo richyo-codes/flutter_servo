@@ -14,6 +14,8 @@ struct RustBridge {
   bool Load(std::string &error);
 
   void *(*session_new)(const char *, const char *, const char *) = nullptr;
+  void *(*session_new_with_user_agent)(const char *, const char *,
+                                      const char *, const char *) = nullptr;
   void (*session_free)(void *) = nullptr;
   bool (*set_url)(void *, const char *) = nullptr;
   bool (*set_viewport_scale)(void *, float, float) = nullptr;
