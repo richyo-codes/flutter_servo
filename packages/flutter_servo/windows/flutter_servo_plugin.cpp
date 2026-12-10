@@ -392,6 +392,30 @@ private:
       result->Success();
       return;
     }
+    if (method == "selectTab") {
+      if (!list || list->size() != 2) {
+        invalid();
+        return;
+      }
+      const auto *small = std::get_if<int32_t>(&(*list)[0]);
+      const auto *large = std::get_if<int64_t>(&(*list)[0]);
+      const int64_t id = small ? *small : (large ? *large : -1);
+      const auto *close_previous = std::get_if<bool>(&(*list)[1]);
+      if (id < 0 || !close_previous) {
+        invalid();
+        return;
+      }
+      const bool accepted = session_ && bridge_->select_tab &&
+          bridge_->select_tab(session_, static_cast<uint64_t>(id), *close_previous);
+      if (accepted) {
+        navigation_.clear();
+        progress_ = -1;
+        has_frame_ = false;
+        Pump(true);
+      }
+      result->Success(Value(accepted));
+      return;
+    }
     if (method == "refreshTexture" || method == "goBack" ||
         method == "goForward" || method == "reload") {
       if (!session_) {

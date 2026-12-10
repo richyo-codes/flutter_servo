@@ -56,12 +56,13 @@ class FlutterServoController {
 
   Future<bool> goBack() => _attached._navigate('goBack');
 
-  /// Select a persistent WebView in this texture (Linux Servo backend).
+  /// Select a persistent WebView in this texture (Linux and Windows Servo).
   /// Tab zero is the initial page. New IDs open about:blank.
   Future<bool> selectTab(int id, {bool closePrevious = false}) async {
     if (id < 0) throw RangeError.value(id);
     final surface = _attached;
-    if (defaultTargetPlatform != TargetPlatform.linux ||
+    if ((defaultTargetPlatform != TargetPlatform.linux &&
+            defaultTargetPlatform != TargetPlatform.windows) ||
         _BackendSurfaceState._nativeOwner != surface ||
         surface._nativeKey.currentState?._textureId == null) {
       return false;

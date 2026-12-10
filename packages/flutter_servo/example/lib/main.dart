@@ -86,7 +86,7 @@ class _BrowserPageState extends State<BrowserPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Tab switching requires an active Linux renderer with tab support.',
+              'Tab switching requires an active Servo renderer with tab support.',
             ),
           ),
         );
@@ -490,7 +490,7 @@ class _BrowserPageState extends State<BrowserPage> {
             child: Column(
               children: [
                 _BrowserIdentity(isLoading: _isLoading),
-                if (Platform.isLinux)
+                if (Platform.isLinux || Platform.isWindows)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
