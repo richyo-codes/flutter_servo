@@ -491,16 +491,59 @@ class _BrowserPageState extends State<BrowserPage> {
               children: [
                 _BrowserIdentity(isLoading: _isLoading),
                 if (Platform.isLinux || Platform.isWindows)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
+                  SizedBox(
+                    height: 48,
                     child: Row(
                       children: [
-                        for (final id in _tabs)
-                          ChoiceChip(
-                            label: Text('Tab ${id + 1}'),
-                            selected: id == _currentTab,
-                            onSelected: (_) => _selectTab(id),
+                        Flexible(
+                          child: ReorderableListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            shrinkWrap: true,
+                            buildDefaultDragHandles: false,
+                            itemCount: _tabs.length,
+                            onReorderItem: (oldIndex, newIndex) {
+                              setState(() {
+                                _tabs.insert(
+                                  newIndex,
+                                  _tabs.removeAt(oldIndex),
+                                );
+                              });
+                            },
+                            itemBuilder: (context, index) {
+                              final id = _tabs[index];
+                              return Padding(
+                                key: ValueKey('tab-$id'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    ChoiceChip(
+                                      label: Text('Tab ${id + 1}'),
+                                      selected: id == _currentTab,
+                                      onSelected: (_) => _selectTab(id),
+                                    ),
+                                    if (_tabs.length > 1)
+                                      ReorderableDragStartListener(
+                                        key: ValueKey('tab-drag-$id'),
+                                        index: index,
+                                        child: Tooltip(
+                                          message: 'Drag to move Tab ${id + 1}',
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(8),
+                                            child: Icon(
+                                              Icons.drag_indicator,
+                                              size: 18,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
+                        ),
                         IconButton(
                           tooltip: 'New tab',
                           icon: const Icon(Icons.add),
