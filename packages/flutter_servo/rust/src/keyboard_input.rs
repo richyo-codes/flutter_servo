@@ -46,6 +46,16 @@ impl KeyboardState {
                 false
             }
         };
+        KeyboardEvent {
+            state,
+            key: key(&label, character),
+            modifiers: self.modifiers(),
+            repeat,
+            ..KeyboardEvent::default()
+        }
+    }
+
+    pub(crate) fn modifiers(&self) -> Modifiers {
         let mut modifiers = Modifiers::empty();
         for pressed in &self.pressed {
             modifiers |= match key(pressed, "") {
@@ -56,13 +66,7 @@ impl KeyboardState {
                 _ => Modifiers::empty(),
             };
         }
-        KeyboardEvent {
-            state,
-            key: key(&label, character),
-            modifiers,
-            repeat,
-            ..KeyboardEvent::default()
-        }
+        modifiers
     }
 }
 

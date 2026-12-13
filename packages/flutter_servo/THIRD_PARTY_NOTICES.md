@@ -7,9 +7,9 @@ Third-party code retains its own licenses.
 
 The Linux and Windows backends embed [Servo](https://github.com/servo/servo),
 a web engine distributed under the Mozilla Public License 2.0 (MPL-2.0).
-The pinned dependency is built from a [Servo fork at revision
-`18ead82`](https://github.com/richyo-codes/servo/tree/18ead822e67b7660f7ee46cd03e6780940d7cc34).
-See that revision for the [Servo license text](https://github.com/richyo-codes/servo/blob/18ead822e67b7660f7ee46cd03e6780940d7cc34/LICENSE),
+The pinned dependency is a [Servo 0.9.0 fork](https://github.com/richyo-codes/servo/tree/8640f087431b3a8c8078f0415c3a6e070b0f0268)
+with a WindowProxy origin lookup workaround.
+See that revision for the [Servo license text](https://github.com/richyo-codes/servo/blob/8640f087431b3a8c8078f0415c3a6e070b0f0268/LICENSE),
 source code, and notices for bundled components. The MIT license for the Flutter
 integration does not replace those terms.
 

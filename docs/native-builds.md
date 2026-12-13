@@ -2,12 +2,15 @@
 
 ## Dependencies
 
-Servo and its allocator are pinned to commit
-`18ead822e67b7660f7ee46cd03e6780940d7cc34` in the public
-[Servo fork](https://github.com/richyo-codes/servo), on branch
-`fix/windowproxy-inactive-parent-v0.8.0`. This is upstream `v0.8.0` plus the
-WindowProxy inactive-parent fix, preserving the full upstream history. Surfman
-0.14.0 uses the public [Surfman fork](https://github.com/richyo-codes/surfman)
+Servo and its allocator are pinned to [our Servo 0.9.0 fork](https://github.com/richyo-codes/servo/commit/8640f087431b3a8c8078f0415c3a6e070b0f0268)
+on `fix/windowproxy-inactive-parent-v0.9.0`. The only change from upstream
+v0.9.0 lets the origin lookup return `None` when a child navigation outlives
+the active parent pipeline instead of asserting at `windowproxy.rs:1029`.
+Revisit this workaround when [Servo #49411](https://github.com/servo/servo/issues/49411)
+is resolved. This is distinct from the
+[Location ancestor origins panic](servo-ancestor-origins-panic.md).
+
+Surfman 0.14.0 uses the public [Surfman fork](https://github.com/richyo-codes/surfman)
 at commit `0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb` from
 `fix/no-runtime-env-mutation-v4`. Local Servo or Surfman checkouts and private
 SSH credentials are not required; the lockfile records the resolved revisions.

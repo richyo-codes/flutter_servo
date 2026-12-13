@@ -621,6 +621,7 @@ impl ServoRenderSession {
                     DevicePoint::new(x as f32, y as f32).into(),
                 )));
                 true
+                    self.keyboard.borrow().modifiers(),
             })
             .unwrap_or(false)
     }

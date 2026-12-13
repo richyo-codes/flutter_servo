@@ -102,6 +102,15 @@ def main(library_path):
                          and node["label"] == "Launch test" and node["clickable"]), None)
 
         link = wait_for(initial_page, "the heading and link")
+
+        def activate_link():
+            # Focus changes can queue a new tree behind the navigation request.
+            # Like Flutter, consume the updated snapshot before retrying a stale action.
+            nonlocal link
+            if not send(type="accessibilityAction", id=link["id"], action="Click"):
+                link = wait_for(initial_page, "the updated link after focus changed")
+                assert send(type="accessibilityAction", id=link["id"], action="Click")
+
         policy = "--navigation-policy" in sys.argv[2:]
         if policy:
             assert send(type="requireNavigationPolicy")
@@ -110,12 +119,12 @@ def main(library_path):
             assert denied["url"].startswith("data:text/html,")
             assert send(type="navigationDecision", id=denied["id"], allow=False)
             assert not send(type="navigationDecision", id=denied["id"], allow=True)
-            assert send(type="accessibilityAction", id=link["id"], action="Click")
+            activate_link()
             stalled = wait_for(lambda e: e, "unanswered navigation decision", "navigationRequest")
             # Simulate a stalled host; no frame pump or control poll during the pause.
             time.sleep(5.2)
             assert not send(type="navigationDecision", id=stalled["id"], allow=True)
-        assert send(type="accessibilityAction", id=link["id"], action="Click")
+        activate_link()
         if policy:
             allowed = wait_for(lambda e: e, "second navigation decision", "navigationRequest")
             assert allowed["id"] != denied["id"]
