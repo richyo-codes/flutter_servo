@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -48,6 +49,82 @@ void main() {
   });
 
   if (Platform.isLinux || Platform.isWindows) {
+    testServoWidgets(
+      'tab shortcuts follow visual order and never reopen drafts',
+      (tester) async {
+        const url = 'https://example.org/start';
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              calls.add(call);
+              if (call.method == 'createTexture' ||
+                  call.method == 'resizeTexture') {
+                return 1;
+              }
+              return true;
+            });
+        await tester.pumpWidget(const ServoBrowserApp(initialUrl: url));
+        await tester.pump();
+        Future<void> ctrl(LogicalKeyboardKey key, {bool shift = false}) async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          if (shift) {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          }
+          await tester.sendKeyEvent(key);
+          if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+          await tester.pump();
+        }
+
+        void selected(int id) {
+          expect(
+            tester
+                .widget<Semantics>(find.byKey(ValueKey('tab-$id')))
+                .properties
+                .selected,
+            isTrue,
+          );
+        }
+
+        await ctrl(LogicalKeyboardKey.keyT);
+        selected(1);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isTrue,
+        );
+        await ctrl(LogicalKeyboardKey.tab);
+        selected(0);
+        await ctrl(LogicalKeyboardKey.tab, shift: true);
+        selected(1);
+        await ctrl(LogicalKeyboardKey.pageUp, shift: true);
+        selected(1);
+        await ctrl(LogicalKeyboardKey.digit9);
+        selected(0);
+        await ctrl(LogicalKeyboardKey.digit1);
+        selected(1);
+        await ctrl(LogicalKeyboardKey.pageDown);
+        selected(0);
+        await tester.enterText(
+          find.byType(TextField),
+          'https://draft.invalid/',
+        );
+        await ctrl(LogicalKeyboardKey.keyW);
+        selected(1);
+        await ctrl(LogicalKeyboardKey.keyT, shift: true);
+        selected(2);
+        expect(
+          calls
+              .where((c) => c.method == 'setUrl')
+              .map((c) => (c.arguments as List).first),
+          [url, url],
+        );
+        await ctrl(LogicalKeyboardKey.f4);
+        selected(1);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
     testServoWidgets('dragging a tab keeps the selected WebView', (
       tester,
     ) async {
@@ -61,7 +138,9 @@ void main() {
             }
             return true;
           });
-      await tester.pumpWidget(const ServoBrowserApp());
+      await tester.pumpWidget(
+        const ServoBrowserApp(initialUrl: 'https://www.cbc.ca/'),
+      );
       await tester.pump();
       await tester.tap(find.byTooltip('New tab'));
       await tester.pump();
@@ -71,30 +150,27 @@ void main() {
           )
           .length;
       expect(
-        tester.getCenter(find.text('Tab 1')).dx,
-        lessThan(tester.getCenter(find.text('Tab 2')).dx),
+        tester.getCenter(find.text('cbc.ca')).dx,
+        lessThan(tester.getCenter(find.text('New tab')).dx),
       );
       final drag = await tester.startGesture(
         tester.getCenter(find.byKey(const ValueKey('tab-drag-0'))),
       );
       await tester.pump();
-      await drag.moveBy(const Offset(104, 0));
+      final width = tester.getSize(find.byKey(const ValueKey('tab-0'))).width;
+      await drag.moveBy(Offset(width * 0.75, 0));
       await tester.pump(const Duration(milliseconds: 300));
       await drag.up();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(
-        tester.getCenter(find.text('Tab 2')).dx,
-        lessThan(tester.getCenter(find.text('Tab 1')).dx),
+        tester.getCenter(find.text('New tab')).dx,
+        lessThan(tester.getCenter(find.text('cbc.ca')).dx),
       );
       expect(
         tester
-            .widget<ChoiceChip>(
-              find.ancestor(
-                of: find.text('Tab 2'),
-                matching: find.byType(ChoiceChip),
-              ),
-            )
+            .widget<Semantics>(find.byKey(const ValueKey('tab-1')))
+            .properties
             .selected,
         isTrue,
       );
@@ -104,6 +180,28 @@ void main() {
         ),
         hasLength(before),
       );
+      await tester.tap(find.byTooltip('Close tab'));
+      await tester.pump();
+      expect(calls.lastWhere((call) => call.method == 'selectTab').arguments, [
+        0,
+        true,
+      ]);
+      expect(find.text('New tab'), findsNothing);
+      expect(find.text('cbc.ca'), findsOneWidget);
+      final reply = Completer<void>();
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(
+            'embedderControl',
+            jsonEncode({'type': 'title', 'title': 'CBC News'}),
+          ),
+        ),
+        (_) => reply.complete(),
+      );
+      await reply.future;
+      await tester.pump();
+      expect(find.text('CBC News'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -328,7 +426,7 @@ void main() {
     await tester.pump();
 
     expect(calls.where((call) => call.method == 'reload'), hasLength(1));
-    expect(find.text('LOADING'), findsOneWidget);
+    expect(find.text('Loading page'), findsOneWidget);
   });
 
   for (final shortcut in [
