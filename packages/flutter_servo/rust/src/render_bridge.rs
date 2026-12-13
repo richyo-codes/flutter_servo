@@ -257,6 +257,7 @@ struct ParkedTab {
 }
 
 struct ServoRenderSession {
+    trace_first_paint: bool,
     active_tab: u64,
     parked: std::collections::HashMap<u64, ParkedTab>,
     ephemeral_storage: bool,
@@ -370,6 +371,7 @@ impl ServoRenderSession {
 
         Ok(Self {
             active_tab: 0,
+            trace_first_paint: std::env::var("FLUTTER_SERVO_TRACE_STARTUP").as_deref() == Ok("1"),
             parked: Default::default(),
             cookie_clear_pending: Default::default(),
             ephemeral_storage,
@@ -619,9 +621,9 @@ impl ServoRenderSession {
                         mode: WheelMode::DeltaPixel,
                     },
                     DevicePoint::new(x as f32, y as f32).into(),
+                    self.keyboard.borrow().modifiers(),
                 )));
                 true
-                    self.keyboard.borrow().modifiers(),
             })
             .unwrap_or(false)
     }
@@ -680,6 +682,9 @@ impl ServoRenderSession {
         }
 
         if let Some(webview) = self.webview.as_ref() {
+            if self.trace_first_paint {
+                render_log!("servo-startup paint_start");
+            }
             webview.paint();
         } else {
             render_log!("flutter_servo: rust render missing webview");
@@ -688,6 +693,10 @@ impl ServoRenderSession {
 
         if let Some(context) = self.rendering_context.as_ref() {
             context.prepare_for_rendering();
+        }
+        if self.trace_first_paint {
+            render_log!("servo-startup paint_done");
+            self.trace_first_paint = false;
         }
         self.rendered_frame_epoch = self.delegate.frame_epoch.get();
         true

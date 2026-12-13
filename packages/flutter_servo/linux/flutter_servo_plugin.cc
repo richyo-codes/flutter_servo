@@ -527,7 +527,8 @@ static FlMethodResponse* handle_create_texture(FlutterServoPlugin* self,
         "invalid-args", "Expected [width, height] with optional display scale and zoom.", nullptr));
   }
 
-  if (self->texture == nullptr) {
+  const bool creating = self->texture == nullptr;
+  if (creating) {
     g_message("flutter_servo: linux plugin creating texture %ux%u", width, height);
     self->texture = servo_texture_new(width, height, "servo");
     g_signal_connect_object(self->texture, "transfer-failed",
@@ -544,12 +545,13 @@ static FlMethodResponse* handle_create_texture(FlutterServoPlugin* self,
     servo_texture_resize(self->texture, width, height);
   }
   self->navigation_state.clear();
-  if (self->has_frame) {
+  if (creating || self->has_frame) {
+    // servo_texture_new already published a transparent placeholder.
     // A newly mounted Dart surface has its own readiness state. Keep the last
     // published page visible and replay readiness rather than replacing it.
     fl_texture_registrar_mark_texture_frame_available(self->texture_registrar,
                                                       FL_TEXTURE(self->texture));
-    send_frame_available(self);
+    if (self->has_frame) send_frame_available(self);
   } else {
     publish_placeholder_texture(self, "servo");
   }

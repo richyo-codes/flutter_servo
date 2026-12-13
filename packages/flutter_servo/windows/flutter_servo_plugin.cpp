@@ -159,8 +159,12 @@ private:
       error = "The browser is shutting down.";
       return false;
     }
+    if (state_->trace_startup)
+      std::fputs("servo-startup bridge_load_start\n", stderr);
     if (!bridge_->Load(error))
       return false;
+    if (state_->trace_startup)
+      std::fputs("servo-startup bridge_load_done\n", stderr);
     if (!wake_.window) {
       WNDCLASSW window_class{};
       window_class.lpfnWndProc = WindowProc;
