@@ -1177,7 +1177,6 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
 
       _textureSyncInFlight = true;
       try {
-        final hadTexture = _textureId != null;
         var textureId = _textureId;
         if (textureId == null || dimensionsChanged || scaleChanged) {
           textureId = await _channel.invokeMethod<int>(
@@ -1189,11 +1188,11 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
           _appliedDisplayScale = devicePixelRatio;
           _appliedPageZoom = pageZoom;
         }
-        if (!mounted) {
+        if (!mounted || textureId == null) {
           return;
         }
 
-        if (textureId != null && _textureId != textureId) {
+        if (_textureId != textureId) {
           setState(() {
             _textureId = textureId;
           });
@@ -1204,13 +1203,8 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
           return;
         }
 
-        // Let Flutter present at least one frame with the new texture before
-        // kicking off the heavier native content update.
-        if (!hadTexture && textureId != null) {
-          _scheduleTextureSync();
-          return;
-        }
-
+        // Registration is sufficient for navigation. The fallback stays visible
+        // until the renderer signals frameAvailable.
         if ((_lastRenderedContent != content ||
                 _lastRenderedContentType != widget.contentType ||
                 _lastRenderedRevision != widget.reloadRevision) &&
@@ -1254,7 +1248,6 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
           } finally {
             _contentUpdateInFlight = false;
             if (mounted && loaded) {
-              _scheduleTextureSync();
               _queueDeferredTextureRefresh();
             }
           }

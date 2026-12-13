@@ -574,6 +574,12 @@ void main() {
     expect(calls.where((call) => call.method == 'createTexture'), hasLength(1));
 
     creation.complete(1);
+    await tester.idle();
+    expect(
+      calls.where((call) => call.method == 'setHtml'),
+      hasLength(1),
+      reason: 'Navigation should not wait for another Flutter frame.',
+    );
     await tester.pump();
     await tester.pump();
     await tester.pump();

@@ -14,6 +14,12 @@ import time
 
 
 MARKERS = {
+    "servo-startup bridge_load_start": "bridge_load_start",
+    "servo-startup bridge_load_done": "bridge_load_done",
+    "flutter_servo: rust bridge init": "bridge_load_start",
+    "flutter_servo: rust bridge ready": "bridge_load_done",
+    "servo-startup paint_start": "paint_start",
+    "servo-startup paint_done": "paint_done",
     "linux runner received first Flutter frame": "flutter_shell_frame",
     "servo-startup flutter_shell_frame": "flutter_shell_frame",
     "Servo graphics vendor=": "servo_graphics_ready",
@@ -32,11 +38,14 @@ PHASES = (
     ("Process to Servo init", "launch", "servo_init_start"),
     ("Servo initialization", "servo_init_start", "servo_init_done"),
     ("Navigation to head parsed", "servo_navigation", "head_parsed"),
-    ("Head parsed to texture published", "head_parsed", "texture_published"),
+    ("Navigation to texture published", "servo_navigation", "texture_published"),
     ("Texture published to Flutter acquisition", "texture_published", "texture_acquired"),
     ("Process to Flutter acquisition", "launch", "texture_acquired"),
 )
 OPTIONAL_PHASES = (
+    ("Native bridge loading", "bridge_load_start", "bridge_load_done"),
+    ("First Servo paint", "paint_start", "paint_done"),
+    ("Paint to texture publication", "paint_done", "texture_published"),
     ("Process to Flutter shell frame", "launch", "flutter_shell_frame"),
     ("Servo init to graphics ready", "servo_init_start", "servo_graphics_ready"),
     ("Main document request to head parsed", "document_request", "head_parsed"),

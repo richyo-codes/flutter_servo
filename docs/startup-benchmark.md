@@ -23,6 +23,12 @@ means Flutter's raster thread obtained a Servo texture, not that the desktop
 compositor presented it or that all page resources finished loading. Frame
 markers are opt-in through `FLUTTER_SERVO_TRACE_STARTUP=1`.
 
+Native bridge loading includes resolving the Rust library. First Servo paint
+measures the WebView paint and context preparation calls. Paint to texture
+publication includes framebuffer readback on the CPU transfer path. These are
+host timings, not GPU fence timings. Head parsing and texture publication are
+measured from navigation separately because their notifications can race.
+
 On Windows, build the release example and run this from the repository root:
 
 ```powershell
