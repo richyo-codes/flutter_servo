@@ -66,16 +66,83 @@ class _BrowserPageState extends State<BrowserPage> {
   int _nextTab = 1;
   bool _switching = false;
   final _addresses = <int, String>{};
+  final _titles = <int, String>{};
+  final _tabScroll = ScrollController();
+  int? _switchTarget;
 
-  Future<void> _selectTab(int id, {bool close = false}) async {
+  String _labelFor(int id) {
+    final title = _titles[id];
+    if (title != null) return title;
+    final address = _addresses[id] ?? (id == 0 ? widget.initialUrl : null);
+    if (address == null || address == 'about:blank') return 'New tab';
+    if (address.startsWith('demo:')) return address.substring(5);
+    if (address.startsWith('data:') || address.startsWith('<')) {
+      return 'Local page';
+    }
+    final host = Uri.tryParse(address)?.host ?? '';
+    return host.isEmpty ? 'New tab' : host.replaceFirst(RegExp(r'^www\.'), '');
+  }
+
+  void _handleTitle(String? title) {
+    final id = _switchTarget ?? _currentTab;
+    final text = title?.trim() ?? '';
+    setState(() {
+      if (text.isEmpty) {
+        _titles.remove(id);
+      } else {
+        _titles[id] = text;
+      }
+    });
+  }
+
+  final _closedTabs = <String>[];
+
+  void _closeTab() {
+    if (_tabs.length == 1) return;
+    final index = _tabs.indexOf(_currentTab);
+    _selectTab(_tabs[index == 0 ? 1 : index - 1], close: true);
+  }
+
+  void _cycleTab(int delta) {
+    _selectTab(_tabs[(_tabs.indexOf(_currentTab) + delta) % _tabs.length]);
+  }
+
+  void _moveTab(int delta) {
+    final from = _tabs.indexOf(_currentTab);
+    final to = from + delta;
+    if (_switching || to < 0 || to >= _tabs.length) return;
+    setState(() => _tabs.insert(to, _tabs.removeAt(from)));
+    _revealTab();
+  }
+
+  void _revealTab() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_tabScroll.hasClients) return;
+      final position = _tabScroll.position;
+      if (position.maxScrollExtent == 0) return;
+      final viewport = position.viewportDimension;
+      final width = (position.maxScrollExtent + viewport) / _tabs.length;
+      final left = width * _tabs.indexOf(_currentTab);
+      final target = width >= viewport
+          ? left
+          : position.pixels.clamp(left + width - viewport, left);
+      _tabScroll.jumpTo(target.clamp(0.0, position.maxScrollExtent));
+    });
+  }
+
+  Future<void> _selectTab(
+    int id, {
+    bool close = false,
+    bool reopen = false,
+  }) async {
     if (_switching || !_surfaceController.isAttached || id == _currentTab) {
       return;
     }
     _switching = true;
+    _switchTarget = id;
     final old = _currentTab;
-    _addresses[old] = _addressController.text;
     _demoLoadGeneration++;
-    _addressFocusNode.unfocus();
+    if (_addressFocusNode.hasFocus) _browserFocusNode.requestFocus();
     try {
       final accepted = await _surfaceController.selectTab(
         id,
@@ -92,17 +159,33 @@ class _BrowserPageState extends State<BrowserPage> {
         );
         return;
       }
+      final adding = !_tabs.contains(id);
       setState(() {
-        if (!_tabs.contains(id)) _tabs.add(id);
+        if (adding) _tabs.add(id);
         if (close) {
           _tabs.remove(old);
-          _addresses.remove(old);
+          final address = _addresses.remove(old) ?? 'about:blank';
+          if (address == 'about:blank' ||
+              address.startsWith('demo:') ||
+              {'http', 'https'}.contains(Uri.tryParse(address)?.scheme)) {
+            _closedTabs.add(address);
+            if (_closedTabs.length > 20) _closedTabs.removeAt(0);
+          }
+          _titles.remove(old);
         }
         _currentTab = id;
         _surfaceError = null;
         _addressController.text = _addresses[id] ?? 'about:blank';
       });
+      _revealTab();
+      if (reopen && _closedTabs.last != 'about:blank') {
+        _loadQuickSite(_closedTabs.removeLast());
+      } else if (adding) {
+        if (reopen) _closedTabs.removeLast();
+        _focusAddressBar();
+      }
     } finally {
+      _switchTarget = null;
       _switching = false;
     }
   }
@@ -135,6 +218,7 @@ class _BrowserPageState extends State<BrowserPage> {
   @override
   void initState() {
     super.initState();
+    _addresses[_currentTab] = _content;
     FocusManager.instance.addEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _bookmarksReady = _loadBookmarks();
   }
@@ -143,6 +227,7 @@ class _BrowserPageState extends State<BrowserPage> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _browserFocusNode.dispose();
+    _tabScroll.dispose();
     _addressController.dispose();
     _addressFocusNode.dispose();
     super.dispose();
@@ -210,7 +295,40 @@ class _BrowserPageState extends State<BrowserPage> {
     setState(() => _zoomPercent = percent.clamp(50, 300));
   }
 
+  static const _digits = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+  ];
+
+  SingleActivator _ctrl(LogicalKeyboardKey key, {bool shift = false}) =>
+      SingleActivator(key, control: true, shift: shift, includeRepeats: false);
+
   Map<ShortcutActivator, VoidCallback> get _browserShortcuts => {
+    if (Platform.isLinux || Platform.isWindows) ...{
+      _ctrl(LogicalKeyboardKey.keyT): () => _selectTab(_nextTab++),
+      _ctrl(LogicalKeyboardKey.keyT, shift: true): () {
+        if (_closedTabs.isNotEmpty) _selectTab(_nextTab++, reopen: true);
+      },
+      _ctrl(LogicalKeyboardKey.keyW): _closeTab,
+      _ctrl(LogicalKeyboardKey.f4): _closeTab,
+      _ctrl(LogicalKeyboardKey.tab): () => _cycleTab(1),
+      _ctrl(LogicalKeyboardKey.tab, shift: true): () => _cycleTab(-1),
+      _ctrl(LogicalKeyboardKey.pageDown): () => _cycleTab(1),
+      _ctrl(LogicalKeyboardKey.pageUp): () => _cycleTab(-1),
+      _ctrl(LogicalKeyboardKey.pageDown, shift: true): () => _moveTab(1),
+      _ctrl(LogicalKeyboardKey.pageUp, shift: true): () => _moveTab(-1),
+      for (var i = 0; i < _digits.length; i++)
+        _ctrl(_digits[i]): () {
+          if (i < _tabs.length) _selectTab(_tabs[i]);
+        },
+      _ctrl(LogicalKeyboardKey.digit9): () => _selectTab(_tabs.last),
+    },
     const SingleActivator(LogicalKeyboardKey.keyL, control: true):
         _focusAddressBar,
     const SingleActivator(LogicalKeyboardKey.keyK, control: true):
@@ -321,6 +439,8 @@ class _BrowserPageState extends State<BrowserPage> {
     _addressFocusNode.unfocus();
     setState(() {
       _content = target;
+      _titles.remove(_currentTab);
+      _addresses[_currentTab] = target;
       _surfaceError = null;
       _contentType = contentType;
       _isLoading = true;
@@ -401,6 +521,8 @@ class _BrowserPageState extends State<BrowserPage> {
         _content = html;
         _contentType = FlutterServoContentType.html;
         _addressController.text = 'demo:${demo.id}';
+        _addresses[_currentTab] = _addressController.text;
+        _titles[_currentTab] = demo.label;
         _reloadRevision++;
         _surfaceError = null;
         _isLoading = true;
@@ -432,8 +554,10 @@ class _BrowserPageState extends State<BrowserPage> {
       return;
     }
     setState(() {
-      if (state.url.isNotEmpty && !_addressFocusNode.hasFocus) {
-        _addressController.text = _displayAddress(state.url);
+      if (state.url.isNotEmpty) {
+        final address = _displayAddress(state.url);
+        _addresses[_switchTarget ?? _currentTab] = address;
+        if (!_addressFocusNode.hasFocus) _addressController.text = address;
       }
       _canGoBack = state.canGoBack;
       _canGoForward = state.canGoForward;
@@ -489,82 +613,22 @@ class _BrowserPageState extends State<BrowserPage> {
           body: SafeArea(
             child: Column(
               children: [
-                _BrowserIdentity(isLoading: _isLoading),
                 if (Platform.isLinux || Platform.isWindows)
-                  SizedBox(
-                    height: 48,
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: ReorderableListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            shrinkWrap: true,
-                            buildDefaultDragHandles: false,
-                            itemCount: _tabs.length,
-                            onReorderItem: (oldIndex, newIndex) {
-                              setState(() {
-                                _tabs.insert(
-                                  newIndex,
-                                  _tabs.removeAt(oldIndex),
-                                );
-                              });
-                            },
-                            itemBuilder: (context, index) {
-                              final id = _tabs[index];
-                              return Padding(
-                                key: ValueKey('tab-$id'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                child: Row(
-                                  children: [
-                                    ChoiceChip(
-                                      label: Text('Tab ${id + 1}'),
-                                      selected: id == _currentTab,
-                                      onSelected: (_) => _selectTab(id),
-                                    ),
-                                    if (_tabs.length > 1)
-                                      ReorderableDragStartListener(
-                                        key: ValueKey('tab-drag-$id'),
-                                        index: index,
-                                        child: Tooltip(
-                                          message: 'Drag to move Tab ${id + 1}',
-                                          child: const Padding(
-                                            padding: EdgeInsets.all(8),
-                                            child: Icon(
-                                              Icons.drag_indicator,
-                                              size: 18,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'New tab',
-                          icon: const Icon(Icons.add),
-                          onPressed: () => _selectTab(_nextTab++),
-                        ),
-                        IconButton(
-                          tooltip: 'Close tab',
-                          icon: const Icon(Icons.close),
-                          onPressed: _tabs.length < 2
-                              ? null
-                              : () {
-                                  final index = _tabs.indexOf(_currentTab);
-                                  _selectTab(
-                                    _tabs[index == 0 ? 1 : index - 1],
-                                    close: true,
-                                  );
-                                },
-                        ),
-                      ],
-                    ),
-                  ),
+                  _TabStrip(
+                    tabs: _tabs,
+                    current: _currentTab,
+                    scroll: _tabScroll,
+                    labelFor: _labelFor,
+                    loading: _isLoading,
+                    onSelect: _selectTab,
+                    onAdd: () => _selectTab(_nextTab++),
+                    onClose: _closeTab,
+                    onMove: (from, to) => setState(() {
+                      _tabs.insert(to, _tabs.removeAt(from));
+                    }),
+                  )
+                else
+                  _BrowserIdentity(isLoading: _isLoading),
                 _BrowserToolbar(
                   addressController: _addressController,
                   addressFocusNode: _addressFocusNode,
@@ -600,6 +664,7 @@ class _BrowserPageState extends State<BrowserPage> {
                       viewportMode: _viewportMode,
                       onLoadProgressChanged: _handleLoadProgress,
                       onNavigationStateChanged: _handleNavigationState,
+                      onTitleChanged: _handleTitle,
                       onQuickSite: _loadQuickSite,
                       error: _surfaceError,
                       onError: _handleSurfaceError,
@@ -618,6 +683,164 @@ class _BrowserPageState extends State<BrowserPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({
+    required this.tabs,
+    required this.current,
+    required this.scroll,
+    required this.labelFor,
+    required this.loading,
+    required this.onSelect,
+    required this.onAdd,
+    required this.onClose,
+    required this.onMove,
+  });
+
+  final List<int> tabs;
+  final int current;
+  final ScrollController scroll;
+  final String Function(int) labelFor;
+  final bool loading;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onAdd;
+  final VoidCallback onClose;
+  final ReorderCallback onMove;
+
+  @override
+  Widget build(BuildContext context) {
+    const accent = Color(0xFFE57345);
+    const muted = Color(0xFFA2AFBE);
+    return Container(
+      height: 44,
+      color: const Color(0xFF0C1117),
+      padding: const EdgeInsets.fromLTRB(8, 6, 6, 0),
+      child: Row(
+        children: [
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final width = (bounds.maxWidth / tabs.length).clamp(
+                  132.0,
+                  218.0,
+                );
+                return ReorderableListView.builder(
+                  scrollController: scroll,
+                  scrollDirection: Axis.horizontal,
+                  shrinkWrap: true,
+                  buildDefaultDragHandles: false,
+                  itemExtent: width,
+                  itemCount: tabs.length,
+                  onReorderItem: onMove,
+                  itemBuilder: (context, index) {
+                    final id = tabs[index];
+                    final selected = id == current;
+                    final title = labelFor(id);
+                    return Semantics(
+                      key: ValueKey('tab-$id'),
+                      selected: selected,
+                      child: Material(
+                        color: selected
+                            ? const Color(0xFF171D24)
+                            : Colors.transparent,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(10),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ReorderableDragStartListener(
+                                key: ValueKey('tab-drag-$id'),
+                                index: index,
+                                enabled: tabs.length > 1,
+                                child: InkWell(
+                                  onTap: () => onSelect(id),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        if (selected && loading)
+                                          const SizedBox.square(
+                                            dimension: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 1.6,
+                                              color: accent,
+                                              semanticsLabel: 'Loading page',
+                                            ),
+                                          )
+                                        else
+                                          Icon(
+                                            Icons.language,
+                                            size: 16,
+                                            color: selected ? accent : muted,
+                                          ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Tooltip(
+                                            message: title,
+                                            child: Text(
+                                              title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: selected
+                                                    ? Colors.white
+                                                    : muted,
+                                                fontWeight: selected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (selected && tabs.length > 1)
+                              IconButton(
+                                tooltip: 'Close tab',
+                                onPressed: onClose,
+                                iconSize: 16,
+                                color: muted,
+                                icon: const Icon(Icons.close_rounded),
+                              )
+                            else if (!selected &&
+                                index + 1 < tabs.length &&
+                                tabs[index + 1] != current)
+                              const VerticalDivider(
+                                width: 1,
+                                indent: 10,
+                                endIndent: 10,
+                                color: Color(0xFF303945),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'New tab',
+            iconSize: 20,
+            color: muted,
+            icon: const Icon(Icons.add_rounded),
+            onPressed: onAdd,
+          ),
+        ],
       ),
     );
   }
@@ -888,6 +1111,7 @@ class _BrowserViewport extends StatelessWidget {
     required this.viewportMode,
     required this.onLoadProgressChanged,
     required this.onNavigationStateChanged,
+    required this.onTitleChanged,
     required this.onQuickSite,
     required this.error,
     required this.onError,
@@ -904,6 +1128,7 @@ class _BrowserViewport extends StatelessWidget {
   final _ViewportMode viewportMode;
   final ValueChanged<FlutterServoLoadProgress> onLoadProgressChanged;
   final ValueChanged<FlutterServoNavigationState> onNavigationStateChanged;
+  final ValueChanged<String?> onTitleChanged;
   final ValueChanged<String> onQuickSite;
   final PlatformException? error;
   final ValueChanged<PlatformException> onError;
@@ -922,6 +1147,7 @@ class _BrowserViewport extends StatelessWidget {
             onWheelZoom: onWheelZoom,
             onLoadProgressChanged: onLoadProgressChanged,
             onNavigationStateChanged: onNavigationStateChanged,
+            onTitleChanged: onTitleChanged,
             onError: onError,
             enableContextMenu: true,
           )
@@ -934,6 +1160,7 @@ class _BrowserViewport extends StatelessWidget {
             onWheelZoom: onWheelZoom,
             onLoadProgressChanged: onLoadProgressChanged,
             onNavigationStateChanged: onNavigationStateChanged,
+            onTitleChanged: onTitleChanged,
             onError: onError,
             enableContextMenu: true,
           );
