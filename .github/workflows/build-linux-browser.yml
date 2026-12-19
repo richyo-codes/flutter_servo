@@ -175,7 +175,7 @@ jobs:
             "$GITHUB_WORKSPACE/$bundle/lib/librust_lib_flutter_servo.so" --input-controls
           timeout 45s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 \
             python3 tools/test_servo_accessibility.py "$bundle/lib/librust_lib_flutter_servo.so" \
-              --navigation-policy --popup --file-picker
+              --navigation-policy --popup --form-controls --file-picker
           timeout 120s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 \
             python3 tools/test_servo_ephemeral.py "$bundle/lib/librust_lib_flutter_servo.so"
           if [[ "$GTK_VARIANT" == gtk4 ]]; then
