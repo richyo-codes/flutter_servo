@@ -8,6 +8,7 @@ static unsigned captures = 0;
 static unsigned updates = 0;
 static bool update_succeeds = true;
 static unsigned uploads = 0;
+static unsigned state_queries = 0;
 static unsigned released_frames = 0;
 static GLint gl_state[6] = {73, 91, 8, 100, 2, 3};
 static const GLenum state_fields[] = {GL_TEXTURE_BINDING_2D,
@@ -30,6 +31,7 @@ static void assert_upload_state() {
 
 static void mock_gl() {
   epoxy_glGetIntegerv = [](GLenum field, GLint* value) {
+    state_queries++;
     for (int i = 0; i < 6; i++) if (state_fields[i] == field) *value = gl_state[i];
   };
   epoxy_glBindBuffer = [](GLenum, GLuint value) { gl_state[1] = value; };
@@ -70,7 +72,9 @@ static void repeated_populate_reuses_upload() {
   };
   populate();
   g_assert_cmpuint(uploads, ==, 1);
+  const auto initial_queries = state_queries;
   populate();
+  g_assert_cmpuint(state_queries, ==, initial_queries);
   g_assert_cmpuint(uploads, ==, 1);
   servo_texture_resize(texture, 128, 96);
   populate();
@@ -175,6 +179,8 @@ static void shared_storage_reused_until_resize() {
   ServoTexture* texture = servo_texture_new(64, 64, "test");
   g_assert_true(servo_texture_publish_current_frame(texture));
   auto* first = texture->shared_frame;
+  g_assert_null(texture->front_buffer);
+  g_assert_null(texture->back_buffer);
   for (int i = 0; i < 10; i++) {
     g_assert_true(servo_texture_publish_current_frame(texture));
     g_assert_true(texture->shared_frame == first);
@@ -185,12 +191,20 @@ static void shared_storage_reused_until_resize() {
   g_assert_true(servo_texture_publish_current_frame(texture));
   g_assert_cmpuint(captures, ==, 2);
   g_assert_cmpuint(texture->shared_frame->width, ==, 128);
+  g_assert_null(texture->back_buffer);
   update_succeeds = false;
   g_test_expect_message(nullptr, G_LOG_LEVEL_WARNING, "*GPU export unavailable*");
   g_assert_false(servo_texture_publish_current_frame(texture));
   g_test_assert_expected_messages();
   g_assert_false(texture->shared_enabled);
   update_succeeds = true;
+  g_assert_true(servo_texture_publish_bytes(texture, test_frame(128, 96, 9),
+                                            128, 96));
+  g_assert_null(texture->shared_frame);
+  g_assert_null(texture->front_buffer);
+  servo_texture_paint_placeholder(texture, "fallback");
+  g_assert_nonnull(texture->front_buffer);
+  g_assert_cmpuint(texture->front_buffer[128 * 96 * 4 - 1], ==, 0);
   g_object_unref(texture);
 }
 
