@@ -9,6 +9,8 @@ import 'demos.dart';
 
 enum _ViewportMode { desktop, mobile }
 
+enum _TabAction { create, duplicate, copyAddress, close }
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FlutterServo.init();
@@ -131,6 +133,119 @@ class _BrowserPageState extends State<BrowserPage> {
 
   final _closedTabs = <String>[];
 
+  bool _canRestore(String address) =>
+      address == 'about:blank' ||
+      address.startsWith('demo:') ||
+      {'http', 'https'}.contains(Uri.tryParse(address)?.scheme);
+
+  void _forgetTab(int id) {
+    _tabs.remove(id);
+    final address = _addresses.remove(id) ?? 'about:blank';
+    if (_canRestore(address)) {
+      _closedTabs.add(address);
+      if (_closedTabs.length > 20) _closedTabs.removeAt(0);
+    }
+    _titles.remove(id);
+    _icons.remove(id);
+    _drafts.remove(id);
+    _zooms.remove(id);
+  }
+
+  Future<void> _showTabMenu(int id, Offset globalPosition) async {
+    if (_switching) return;
+    final address = _addresses[id] ?? 'about:blank';
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final position = overlay.globalToLocal(globalPosition);
+    PopupMenuItem<_TabAction> item(
+      _TabAction action,
+      IconData icon,
+      String label, {
+      bool enabled = true,
+    }) => PopupMenuItem(
+      value: action,
+      enabled: enabled,
+      height: 34,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 16,
+            color: enabled
+                ? const Color(0xFFA2AFBE)
+                : Theme.of(context).disabledColor,
+          ),
+          const SizedBox(width: 10),
+          Text(label),
+        ],
+      ),
+    );
+    final action = await showMenu<_TabAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        position & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      clipBehavior: Clip.antiAlias,
+      constraints: const BoxConstraints(minWidth: 188, maxWidth: 280),
+      items: [
+        item(_TabAction.create, Icons.add, 'New tab'),
+        item(
+          _TabAction.duplicate,
+          Icons.copy_all_outlined,
+          'Duplicate tab',
+          enabled: _canRestore(address),
+        ),
+        item(
+          _TabAction.copyAddress,
+          Icons.link,
+          'Copy address',
+          enabled:
+              address.startsWith('https://') || address.startsWith('http://'),
+        ),
+        const PopupMenuDivider(height: 9, indent: 10, endIndent: 10),
+        item(
+          _TabAction.close,
+          Icons.close,
+          'Close tab',
+          enabled: _tabs.length > 1,
+        ),
+      ],
+    );
+    if (!mounted || _switching || !_tabs.contains(id) || action == null) return;
+    switch (action) {
+      case _TabAction.create:
+        await _selectTab(_nextTab++);
+      case _TabAction.duplicate:
+        await _selectTab(_nextTab++, initialAddress: address);
+      case _TabAction.copyAddress:
+        await Clipboard.setData(ClipboardData(text: address));
+      case _TabAction.close:
+        if (id == _currentTab) {
+          _closeTab();
+          return;
+        }
+        _switching = true;
+        try {
+          final closed = await _surfaceController.closeBackgroundTab(id);
+          if (!mounted) return;
+          if (closed) {
+            setState(() => _forgetTab(id));
+            _revealTab();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Could not close the background tab.'),
+              ),
+            );
+          }
+        } finally {
+          _switching = false;
+        }
+    }
+  }
+
   void _closeTab() {
     if (_tabs.length == 1) return;
     final index = _tabs.indexOf(_currentTab);
@@ -168,6 +283,7 @@ class _BrowserPageState extends State<BrowserPage> {
     int id, {
     bool close = false,
     bool reopen = false,
+    String? initialAddress,
   }) async {
     if (_switching || !_surfaceController.isAttached || id == _currentTab) {
       return;
@@ -196,20 +312,7 @@ class _BrowserPageState extends State<BrowserPage> {
       final adding = !_tabs.contains(id);
       setState(() {
         if (adding) _tabs.add(id);
-        if (close) {
-          _tabs.remove(old);
-          final address = _addresses.remove(old) ?? 'about:blank';
-          if (address == 'about:blank' ||
-              address.startsWith('demo:') ||
-              {'http', 'https'}.contains(Uri.tryParse(address)?.scheme)) {
-            _closedTabs.add(address);
-            if (_closedTabs.length > 20) _closedTabs.removeAt(0);
-          }
-          _titles.remove(old);
-          _icons.remove(old);
-          _drafts.remove(old);
-          _zooms.remove(old);
-        }
+        if (close) _forgetTab(old);
         _currentTab = id;
         _statusText = null;
         _surfaceError = null;
@@ -217,10 +320,10 @@ class _BrowserPageState extends State<BrowserPage> {
             _drafts[id] ?? _addresses[id] ?? 'about:blank';
       });
       _revealTab();
-      if (reopen && _closedTabs.last != 'about:blank') {
-        _loadQuickSite(_closedTabs.removeLast());
+      final target = reopen ? _closedTabs.removeLast() : initialAddress;
+      if (target != null && target != 'about:blank') {
+        _loadQuickSite(target);
       } else if (adding) {
-        if (reopen) _closedTabs.removeLast();
         _focusAddressBar();
       } else {
         _surfaceController.requestFocus();
@@ -693,6 +796,7 @@ class _BrowserPageState extends State<BrowserPage> {
                     icons: _icons,
                     loading: _isLoading,
                     onSelect: _selectTab,
+                    onContextMenu: _showTabMenu,
                     onAdd: () => _selectTab(_nextTab++),
                     onClose: _closeTab,
                     onMove: (from, to) => setState(() {
@@ -767,6 +871,7 @@ class _TabStrip extends StatelessWidget {
     required this.icons,
     required this.loading,
     required this.onSelect,
+    required this.onContextMenu,
     required this.onAdd,
     required this.onClose,
     required this.onMove,
@@ -779,6 +884,7 @@ class _TabStrip extends StatelessWidget {
   final Map<int, Uint8List> icons;
   final bool loading;
   final ValueChanged<int> onSelect;
+  final void Function(int, Offset) onContextMenu;
   final VoidCallback onAdd;
   final VoidCallback onClose;
   final ReorderCallback onMove;
@@ -832,6 +938,8 @@ class _TabStrip extends StatelessWidget {
                                 enabled: tabs.length > 1,
                                 child: InkWell(
                                   onTap: () => onSelect(id),
+                                  onSecondaryTapUp: (details) =>
+                                      onContextMenu(id, details.globalPosition),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
