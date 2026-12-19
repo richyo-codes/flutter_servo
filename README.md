@@ -2,12 +2,11 @@
 
 [![pub.dev](https://img.shields.io/pub/v/flutter_servo)](https://pub.dev/packages/flutter_servo)
 
-Flutter Servo Embedder is a desktop-focused Flutter library for embedding web content
-with Servo. It offers an alternative to platform WebViews and Chromium-based
-embedding on Linux and Windows. Android and iOS use the system WebView.
+Embed web content in Flutter with [Servo](https://servo.org/), a Rust web engine.
+Flutter Servo WebView offers an alternative to platform WebViews and Chromium
+on Linux and Windows. Android and iOS use the system WebView.
 
-Flutter Servo Embedder is an independent, third-party community project.
-It is not affiliated with or endorsed by the Servo project.
+This is an independent community project. It is not affiliated with or endorsed by the Servo project.
 See [Third-Party Notices](packages/flutter_servo/THIRD_PARTY_NOTICES.md) for
 Servo's license and the source revision we embed.
 
@@ -30,44 +29,18 @@ Install [`flutter_servo` from pub.dev](https://pub.dev/packages/flutter_servo):
 flutter pub add flutter_servo
 ```
 
-Initialize Servo after `WidgetsFlutterBinding.ensureInitialized()`, then
-mount a surface in your widget tree:
+Follow the [package quickstart](packages/flutter_servo/README.md#embed-a-page)
+to initialize the engine and display a URL or local HTML.
 
-```dart
-await FlutterServo.init();
-```
-
-```dart
-FlutterServoSurface.url(
-  content: 'https://example.com',
-  fallback: const SizedBox.shrink(),
-)
-```
-
-See the [embedding package guide](packages/flutter_servo/README.md) for API
-usage and [native build setup](docs/native-builds.md) for build options.
-
-## Precompiled Servo
-
-To skip compiling Servo on Linux (x64 or ARM64) or Windows (x64), match the
-native tag to your package version. For `flutter_servo` 0.3.0, add this to
-your app's `pubspec.yaml` once the native release is available:
-
-```yaml
-hooks:
-  user_defines:
-    flutter_servo:
-      prebuilt_native_tag: native-v0.3.0
-```
-
-The first build downloads Servo; later builds reuse it. Omit the setting to
-build from source. See the [native build guide](docs/native-builds.md#precompiled-libraries)
-for offline setup and system requirements.
+Desktop builds compile Servo from source by default. To skip that step,
+[use a precompiled library](docs/native-builds.md#precompiled-libraries)
+that matches your package version. Mobile builds skip Rust entirely.
 
 ## Example Browser
 
-The [example browser](packages/flutter_servo/example) is a standalone Flutter
-app with persistent desktop tabs, a bookmarks sidebar, and five embedding demos.
+The [example browser](packages/flutter_servo/example) includes a bookmarks
+sidebar and five embedding demos. On desktop, pages stay loaded as you
+switch tabs.
 
 ![The Flutter Servo example browser displaying a Space Weather bulletin with a geomagnetic activity chart, aurora illustration, and magnetometer log](docs/screenshots/rendering.png)
 
@@ -85,11 +58,8 @@ flutter run -d linux
 
 ## Guides
 
-For managed displays, see [Embedding in a kiosk](docs/kiosk.md) for the
-desktop origin allowlist, visitor data cleanup, and their limits.
-
-- [Linux builds and GTK4 setup](docs/linux.md)
-- [Windows builds](docs/windows.md)
-- [Native libraries and Rust builds](docs/native-builds.md)
-- [Backend selection and mobile testing](docs/backends.md)
-- [Browser demos and screen-reader testing](docs/embedding-demos.md)
+- **Getting started:** [Platform support](docs/backends.md) and [package changes](packages/flutter_servo/CHANGELOG.md)
+- **Features:** [Tabs and shortcuts](packages/flutter_servo/example/README.md#desktop-tabs), [demos and accessibility](docs/embedding-demos.md), [kiosk controls and dialogs](docs/kiosk.md)
+- **Building:** [Linux and GTK4](docs/linux.md), [Linux ARM64](docs/linux-arm64.md), [Windows](docs/windows.md), [native libraries](docs/native-builds.md)
+- **Development:** [Startup and scrolling benchmarks](docs/startup-benchmark.md), [CI and releases](docs/github-actions.md)
+- **Troubleshooting:** [Known issues](docs/known-issues.md), [Rust bridge sync](docs/rust-bridge-sync.md)

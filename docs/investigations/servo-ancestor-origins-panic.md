@@ -1,5 +1,8 @@
 # Servo ancestor origins panic on Windows
 
+Historical report for `18ead822`, not a confirmed issue with the
+[current Servo dependency](../native-builds.md#dependencies).
+
 A Windows release run over RDP using Servo revision `18ead822e67b7660f7ee46cd03e6780940d7cc34`
 completed several navigations. About 62 minutes after the first Rust bridge log,
 the app logged a resize to 3528x1487 followed by a pending navigation. During

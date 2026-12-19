@@ -1,8 +1,8 @@
 # flutter_servo
 
-A desktop-focused Flutter package for embedding Servo-backed web content.
-It provides an alternative to platform WebViews and Chromium-based embedding
-on Linux and Windows. Android and iOS use the system WebView.
+Flutter Servo WebView embeds web content using Servo on Linux and Windows.
+It offers an alternative to platform WebViews and Chromium on desktop.
+Android and iOS use the system WebView.
 
 This is an independent, third-party community package. It is not affiliated
 with or endorsed by the Servo project.
@@ -18,21 +18,32 @@ Servo isn't a drop-in replacement for Chromium's web compatibility.
 
 ## Embed a Page
 
-Install the package with `flutter pub add flutter_servo`, then initialize it
-once before mounting a surface:
+Run `flutter pub add flutter_servo`, then initialize the package before
+mounting your first surface:
 
 ```dart
-await FlutterServo.init();
+import 'package:flutter/widgets.dart';
+import 'package:flutter_servo/flutter_servo.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FlutterServo.init();
+  runApp(
+    WidgetsApp(
+      color: const Color(0xFFFFFFFF),
+      builder: (_, _) => FlutterServoSurface.url(
+        content: 'https://example.com',
+        fallback: const Center(child: Text('Web content unavailable')),
+      ),
+    ),
+  );
+}
 ```
 
-Use a URL or supply HTML with `FlutterServoSurface.html`:
+For local content, replace `FlutterServoSurface.url` with
+`FlutterServoSurface.html` and pass HTML as `content`.
 
-```dart
-FlutterServoSurface.url(
-  content: 'https://example.com',
-  fallback: const SizedBox.shrink(),
-)
-```
+## Navigation and Input
 
 Desktop surfaces support navigation, page zoom, monitor DPI, keyboard and
 pointer input, and Servo context menus. Pass `enableContextMenu: true` from a
@@ -42,11 +53,14 @@ for platform differences.
 
 Pass a `FlutterServoController` to a surface to load URLs or HTML, navigate
 back and forward, reload, or set desktop zoom. Use one controller per
-surface. The desktop native plugin currently supports one mounted surface
-per engine. Use `controller.selectTab(id)` to switch between persistent desktop
-tabs on that surface. Controlled mobile WebViews can be mounted independently.
+surface. Mobile WebViews can run independently with separate controllers.
 
-Desktop HTML dropdowns and image alt-text tooltips work with input enabled.
+On desktop, mount one surface per engine. With 0.3.0 and its matching native
+library, `controller.selectTab(id)` switches between live tabs on that surface.
+The same release adds HTML dropdowns and image tooltips. See
+[known issues](https://github.com/richyo-codes/flutter_servo/blob/main/docs/known-issues.md)
+for first-click and hover limitations.
+
 Set `onPickUploadFiles` to handle file inputs and `enableBeforeUnload: true`
 to confirm page-initiated navigation when Servo requests it. This does not
 protect host loads, closing tabs, or quitting the app.
@@ -58,7 +72,9 @@ and are not a substitute for OS isolation or outbound network policy.
 ## Precompiled Servo
 
 To skip compiling Servo on Linux (x64 or ARM64) or Windows (x64), add this
-to your app's `pubspec.yaml` for `flutter_servo` 0.3.0:
+to your app's `pubspec.yaml`. Use the [native release](https://github.com/richyo-codes/flutter_servo/releases)
+matching your installed package. This example requires both the 0.3.0 package
+and its published native archives:
 
 ```yaml
 hooks:
@@ -74,6 +90,7 @@ for offline setup and system requirements.
 
 ## Build and Test
 
+- [Known issues and workarounds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/known-issues.md)
 - [Linux GTK3 and GTK4 builds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/linux.md)
 - [Windows setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/windows.md)
 - [Precompiled libraries, profiling, and bridge generation](https://github.com/richyo-codes/flutter_servo/blob/main/docs/native-builds.md)
