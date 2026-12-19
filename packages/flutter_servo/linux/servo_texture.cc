@@ -75,17 +75,6 @@ class ScopedMutexLock {
 };
 
 
-void ensure_buffer_locked(ServoTexture* self) {
-  const size_t size = static_cast<size_t>(self->width) * self->height * 4;
-  self->back_buffer =
-      static_cast<uint8_t*>(g_realloc(self->back_buffer, size));
-}
-
-void ensure_buffer(ServoTexture* self) {
-  const ScopedMutexLock lock(&self->buffer_mutex);
-  ensure_buffer_locked(self);
-}
-
 }  // namespace
 
 static void servo_texture_dispose(GObject* object) {
@@ -125,8 +114,16 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
   ServoTexture* self = SERVO_TEXTURE(texture);
   const ScopedMutexLock lock(&self->buffer_mutex);
   self->consumer_display = eglGetCurrentDisplay();
-  if (self->front_buffer == nullptr) {
+  if (!self->shared_frame && !self->published_bytes && !self->front_buffer) {
     return FALSE;
+  }
+  // Flutter may composite the same texture while only the browser chrome changes.
+  if (!self->upload_pending && self->texture_id && !self->trace_first_frame) {
+    *target = GL_TEXTURE_2D;
+    *name = self->texture_id;
+    *width = self->front_width;
+    *height = self->front_height;
+    return TRUE;
   }
   const uint8_t* pixels = self->front_buffer;
   if (self->published_bytes != nullptr) {
@@ -242,6 +239,10 @@ bool servo_texture_publish_current_frame(ServoTexture* self) {
   if (!self->shared_frame) g_message("flutter_servo: using shared EGL/DMA-BUF frames");
   if (!reuse) servo_shared_frame_free(self->shared_frame);
   self->shared_frame = frame;
+  // The initial transparent placeholder is no longer needed. CPU fallback
+  // allocates its own storage only if a subsequent transfer fails.
+  g_clear_pointer(&self->front_buffer, g_free);
+  g_clear_pointer(&self->back_buffer, g_free);
   g_clear_pointer(&self->published_bytes, g_bytes_unref);
   self->front_width = self->width;
   self->front_height = self->height;
@@ -262,7 +263,6 @@ ServoTexture* servo_texture_new(uint32_t width,
       SERVO_TEXTURE(g_object_new(servo_texture_get_type(), nullptr));
   self->width = std::max(width, 1u);
   self->height = std::max(height, 1u);
-  ensure_buffer(self);
   servo_texture_paint_placeholder(self, seed);
   return self;
 }
@@ -279,7 +279,6 @@ void servo_texture_resize(ServoTexture* self, uint32_t width, uint32_t height) {
   const ScopedMutexLock lock(&self->buffer_mutex);
   self->width = width;
   self->height = height;
-  ensure_buffer_locked(self);
 }
 
 uint32_t servo_texture_get_width(ServoTexture* self) {
@@ -294,6 +293,9 @@ uint32_t servo_texture_get_height(ServoTexture* self) {
 
 uint8_t* servo_texture_get_buffer(ServoTexture* self) {
   g_return_val_if_fail(SERVO_IS_TEXTURE(self), nullptr);
+  const ScopedMutexLock lock(&self->buffer_mutex);
+  self->back_buffer = static_cast<uint8_t*>(
+      g_realloc(self->back_buffer, servo_texture_get_buffer_size(self)));
   return self->back_buffer;
 }
 
@@ -313,8 +315,6 @@ void servo_texture_publish_frame(ServoTexture* self) {
   self->front_width = self->width;
   self->front_height = self->height;
   self->upload_pending = true;
-  // The retired front frame may have a different allocation after resize.
-  ensure_buffer_locked(self);
 }
 
 bool servo_texture_publish_bytes(ServoTexture* self,
@@ -345,6 +345,6 @@ bool servo_texture_publish_bytes(ServoTexture* self,
 void servo_texture_paint_placeholder(ServoTexture* self, const gchar* seed) {
   g_return_if_fail(SERVO_IS_TEXTURE(self));
   (void)seed;
-  std::fill_n(self->back_buffer, servo_texture_get_buffer_size(self), 0);
+  std::fill_n(servo_texture_get_buffer(self), servo_texture_get_buffer_size(self), 0);
   servo_texture_publish_frame(self);
 }
