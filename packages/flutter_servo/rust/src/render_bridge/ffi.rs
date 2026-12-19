@@ -455,7 +455,7 @@ pub unsafe extern "C" fn flutter_servo_session_control_response(
 }
 
 unsafe fn control_response(session: *mut c_void, response: *const c_char) -> bool {
-    let Some(session) = session.cast::<ServoRenderSession>().as_ref() else {
+    let Some(session) = session.cast::<ServoRenderSession>().as_mut() else {
         return false;
     };
     let Some(response) = c_string(response) else {
@@ -465,6 +465,9 @@ unsafe fn control_response(session: *mut c_void, response: *const c_char) -> boo
         return false;
     };
     match value["type"].as_str() {
+        Some("closeBackgroundTab") => value["id"]
+            .as_u64()
+            .is_some_and(|id| session.parked.remove(&id).is_some()),
         Some("requireNavigationPolicy") => {
             session.delegate.host_navigation_policy.set(true);
             true
