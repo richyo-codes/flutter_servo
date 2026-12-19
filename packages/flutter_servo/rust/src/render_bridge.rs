@@ -276,6 +276,7 @@ struct ServoRenderSession {
     rendered_frame_epoch: u64,
     wake_pending: Arc<AtomicBool>,
     wake_callback: Arc<crate::wake_callback::WakeCallback>,
+    focused: Cell<bool>,
     keyboard: RefCell<crate::keyboard_input::KeyboardState>,
     #[cfg(target_os = "linux")]
     wake_signal: Arc<crate::wake_signal::WakeSignal>,
@@ -391,6 +392,7 @@ impl ServoRenderSession {
             rendered_frame_epoch: 0,
             wake_pending,
             wake_callback,
+            focused: Cell::new(false),
             keyboard: RefCell::new(crate::keyboard_input::KeyboardState::default()),
             #[cfg(target_os = "linux")]
             wake_signal,
@@ -433,6 +435,7 @@ impl ServoRenderSession {
         *self.keyboard.get_mut() = Default::default();
         if let Some(view) = &self.webview {
             view.show();
+            view.set_focused(self.focused.get());
             view.resize(self.size);
             view.set_hidpi_scale_factor(Scale::new(self.display_scale));
             view.set_page_zoom(self.page_zoom);
@@ -656,12 +659,14 @@ impl ServoRenderSession {
     }
 
     fn focus_webview(&self) {
+        self.focused.set(true);
         if let Some(webview) = self.webview.as_ref() {
             webview.set_focused(true);
         }
     }
 
     fn blur_webview(&self) {
+        self.focused.set(false);
         self.keyboard.borrow_mut().clear();
         if let Some(webview) = self.webview.as_ref() {
             webview.set_focused(false);
@@ -799,6 +804,7 @@ impl ServoRenderSession {
                     .hidpi_scale_factor(Scale::new(self.display_scale))
                     .url(url)
                     .build();
+                webview.set_focused(self.focused.get());
                 webview.resize(self.size);
                 webview.set_page_zoom(self.page_zoom);
                 let accessibility_root =
