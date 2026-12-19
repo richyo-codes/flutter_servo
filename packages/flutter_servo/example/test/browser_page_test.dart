@@ -25,6 +25,66 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  for (final link in [
+    null,
+    'javascript:alert(1)',
+    'https://example.org/demo',
+  ]) {
+    testServoWidgets('blocked popup with hover status $link', (tester) async {
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+          return 1;
+        }
+        return true;
+      });
+      Future<void> send(String type, [String? text]) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(
+              'embedderControl',
+              jsonEncode({'type': type, 'text': text}),
+            ),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      await tester.pumpWidget(const ServoBrowserApp());
+      await tester.pump();
+      calls.clear();
+      if (link != null) {
+        await send('statusText', link);
+        await tester.tap(
+          find.byType(FlutterServoSurface),
+          kind: PointerDeviceKind.mouse,
+        );
+        await send('statusText');
+      }
+      await send('popupBlocked');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.textContaining('Popup blocked.'), findsOneWidget);
+      expect(calls.where((call) => call.method == 'selectTab'), isEmpty);
+      final action = find.text('Open link in new tab');
+      if (link == null || !link.startsWith('https:')) {
+        expect(action, findsNothing);
+      } else {
+        await tester.tap(action);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(calls.where((call) => call.method == 'selectTab'), hasLength(1));
+        expect(calls.lastWhere((call) => call.method == 'setUrl').arguments, [
+          link,
+        ]);
+      }
+    });
+  }
+
   testServoWidgets('opens the configured startup URL', (tester) async {
     const url = 'https://example.org/start';
     final calls = <MethodCall>[];

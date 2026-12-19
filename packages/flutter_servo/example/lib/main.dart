@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kPrimaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_servo/flutter_servo.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,6 +94,69 @@ class _BrowserPageState extends State<BrowserPage> {
   final _drafts = <int, String>{};
   final _zooms = <int, int>{};
   String? _statusText;
+  ({String url, Stopwatch age})? _clickedLink;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _popupNotice;
+
+  void _rememberLink(PointerDownEvent event) {
+    _clickedLink = null;
+    if (event.buttons != kPrimaryMouseButton || _switching) return;
+    final uri = Uri.tryParse(_statusText ?? '');
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return;
+    }
+    _clickedLink = (url: uri.toString(), age: Stopwatch()..start());
+  }
+
+  void _clearPopup() {
+    _clickedLink = null;
+    _popupNotice?.close();
+    _popupNotice = null;
+  }
+
+  void _popupBlocked() {
+    if (!mounted || _switching) return;
+    // Servo reports no popup URL. Offer only the visible link as a separate
+    // navigation, never as authorization for the blocked window.
+    final click = _clickedLink;
+    _clickedLink = null;
+    final url = click != null && click.age.elapsed < const Duration(seconds: 2)
+        ? click.url
+        : null;
+    if (_popupNotice != null && url == null) return;
+    _clearPopup();
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice;
+    notice = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          url == null
+              ? 'Popup blocked.'
+              : 'Popup blocked. Link under pointer: $url',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        showCloseIcon: true,
+        action: url == null
+            ? null
+            : SnackBarAction(
+                label: 'Open link in new tab',
+                onPressed: () {
+                  if (mounted && !_switching && _popupNotice == notice) {
+                    _popupNotice = null;
+                    _selectTab(_nextTab++, initialAddress: url);
+                  }
+                },
+              ),
+      ),
+    );
+    _popupNotice = notice;
+    notice.closed.then((_) {
+      if (_popupNotice == notice) _popupNotice = null;
+    });
+  }
+
   final _tabScroll = ScrollController();
   int? _switchTarget;
 
@@ -291,6 +355,7 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     _switching = true;
     _switchTarget = id;
+    _clearPopup();
     final old = _currentTab;
     _demoLoadGeneration++;
     if (_addressFocusNode.hasFocus) _browserFocusNode.requestFocus();
@@ -573,6 +638,7 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   void _navigate() {
+    _clearPopup();
     final rawInput = _addressController.text.trim();
     if (rawInput.isEmpty) {
       return;
@@ -628,6 +694,7 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   void _beginLoading() {
+    _clearPopup();
     setState(() {
       _drafts.remove(_currentTab);
       _addressController.text = _addresses[_currentTab] ?? 'about:blank';
@@ -768,6 +835,7 @@ class _BrowserPageState extends State<BrowserPage> {
     if (!mounted) {
       return;
     }
+    if (progress == FlutterServoLoadProgress.started) _clearPopup();
     setState(() {
       _loadProgress = progress;
       if (progress == FlutterServoLoadProgress.started) {
@@ -867,6 +935,8 @@ class _BrowserPageState extends State<BrowserPage> {
                         onTitleChanged: _handleTitle,
                         onFaviconChanged: _handleIcon,
                         statusText: _statusText,
+                        onPopupBlocked: _popupBlocked,
+                        onPointerDown: _rememberLink,
                         onStatusTextChanged: (text) =>
                             setState(() => _statusText = text),
                         onQuickSite: _loadQuickSite,
@@ -1297,6 +1367,8 @@ class _BrowserViewport extends StatelessWidget {
     required this.onFaviconChanged,
     required this.onStatusTextChanged,
     required this.statusText,
+    required this.onPopupBlocked,
+    required this.onPointerDown,
     required this.onQuickSite,
     required this.error,
     required this.onError,
@@ -1317,6 +1389,8 @@ class _BrowserViewport extends StatelessWidget {
   final ValueChanged<Uint8List?> onFaviconChanged;
   final ValueChanged<String?> onStatusTextChanged;
   final String? statusText;
+  final VoidCallback onPopupBlocked;
+  final ValueChanged<PointerDownEvent> onPointerDown;
   final ValueChanged<String> onQuickSite;
   final PlatformException? error;
   final ValueChanged<PlatformException> onError;
@@ -1338,6 +1412,7 @@ class _BrowserViewport extends StatelessWidget {
             onTitleChanged: onTitleChanged,
             onFaviconChanged: onFaviconChanged,
             onStatusTextChanged: onStatusTextChanged,
+            onPopupBlocked: onPopupBlocked,
             onError: onError,
             enableContextMenu: true,
           )
@@ -1353,6 +1428,7 @@ class _BrowserViewport extends StatelessWidget {
             onTitleChanged: onTitleChanged,
             onFaviconChanged: onFaviconChanged,
             onStatusTextChanged: onStatusTextChanged,
+            onPopupBlocked: onPopupBlocked,
             onError: onError,
             enableContextMenu: true,
           );
@@ -1378,7 +1454,10 @@ class _BrowserViewport extends StatelessWidget {
                     height: constraints.maxHeight,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(15),
-                      child: surface,
+                      child: Listener(
+                        onPointerDown: onPointerDown,
+                        child: surface,
+                      ),
                     ),
                   ),
                 );
