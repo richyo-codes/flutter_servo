@@ -11,6 +11,10 @@ window, the desktop example offers **Open link in new tab** when it has a recent
 hover URL. Check the displayed link first: Servo doesn't provide the popup's
 destination, so this opens the hovered link independently.
 
+On Linux and Windows, HTML file inputs open the system file picker. Choose
+up to 64 files for a multiple-file input. The page can read the selected
+files. Linux requires a desktop session with an XDG file chooser portal.
+
 Open **Embedding demos** (the flask icon beside bookmarks) for bundled login /
 consent, license-reader, documentation, and video diagnostic pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.

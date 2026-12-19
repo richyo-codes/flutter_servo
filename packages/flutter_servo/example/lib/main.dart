@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart' show kPrimaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_servo/flutter_servo.dart';
@@ -12,6 +13,20 @@ import 'demos.dart';
 enum _ViewportMode { desktop, mobile }
 
 enum _TabAction { create, duplicate, copyAddress, close }
+
+// Servo sends bare extensions. Don't forward arbitrary page-provided globs
+// or Windows filter delimiters to the OS picker.
+List<String>? uploadExtensions(List<String> filters) {
+  final valid = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,31}$');
+  if (filters.isEmpty ||
+      filters.length > 64 ||
+      !filters.every(valid.hasMatch)) {
+    return null;
+  }
+  return {
+    for (final ext in filters) ...[ext.toLowerCase(), ext.toUpperCase()],
+  }.toList();
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +109,53 @@ class _BrowserPageState extends State<BrowserPage> {
   final _drafts = <int, String>{};
   final _zooms = <int, int>{};
   String? _statusText;
+  bool _pickingFiles = false;
+
+  Future<List<Uri>> _pickUploadFiles(
+    List<String> filters,
+    bool multiple,
+  ) async {
+    if (_pickingFiles || _switching) return const [];
+    _pickingFiles = true;
+    final tab = _currentTab;
+    try {
+      final extensions = uploadExtensions(filters);
+      final type = extensions == null ? FileType.any : FileType.custom;
+      final files = multiple
+          ? await FilePicker.pickFiles(
+              dialogTitle: 'Choose files to share with this page',
+              type: type,
+              allowedExtensions: extensions,
+            )
+          : [
+              ?await FilePicker.pickFile(
+                dialogTitle: 'Choose a file to share with this page',
+                type: type,
+                allowedExtensions: extensions,
+              ),
+            ];
+      if (!mounted || _switching || _currentTab != tab) return const [];
+      if (files.length > 64) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Select up to 64 files at a time.')),
+        );
+        return const [];
+      }
+      return [for (final file in files) file.uri];
+    } on Exception {
+      if (mounted && _currentTab == tab) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the system file picker.'),
+          ),
+        );
+      }
+      return const [];
+    } finally {
+      _pickingFiles = false;
+    }
+  }
+
   ({String url, Stopwatch age})? _clickedLink;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _popupNotice;
 
@@ -936,6 +998,10 @@ class _BrowserPageState extends State<BrowserPage> {
                         onFaviconChanged: _handleIcon,
                         statusText: _statusText,
                         onPopupBlocked: _popupBlocked,
+                        onPickUploadFiles:
+                            Platform.isLinux || Platform.isWindows
+                            ? _pickUploadFiles
+                            : null,
                         onPointerDown: _rememberLink,
                         onStatusTextChanged: (text) =>
                             setState(() => _statusText = text),
@@ -1368,6 +1434,7 @@ class _BrowserViewport extends StatelessWidget {
     required this.onStatusTextChanged,
     required this.statusText,
     required this.onPopupBlocked,
+    required this.onPickUploadFiles,
     required this.onPointerDown,
     required this.onQuickSite,
     required this.error,
@@ -1390,6 +1457,7 @@ class _BrowserViewport extends StatelessWidget {
   final ValueChanged<String?> onStatusTextChanged;
   final String? statusText;
   final VoidCallback onPopupBlocked;
+  final Future<List<Uri>> Function(List<String>, bool)? onPickUploadFiles;
   final ValueChanged<PointerDownEvent> onPointerDown;
   final ValueChanged<String> onQuickSite;
   final PlatformException? error;
@@ -1413,6 +1481,7 @@ class _BrowserViewport extends StatelessWidget {
             onFaviconChanged: onFaviconChanged,
             onStatusTextChanged: onStatusTextChanged,
             onPopupBlocked: onPopupBlocked,
+            onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
           )
@@ -1429,6 +1498,7 @@ class _BrowserViewport extends StatelessWidget {
             onFaviconChanged: onFaviconChanged,
             onStatusTextChanged: onStatusTextChanged,
             onPopupBlocked: onPopupBlocked,
+            onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
           );
