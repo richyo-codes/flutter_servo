@@ -91,6 +91,30 @@ def main(library_path):
         raise AssertionError(f"No matching accessibility update for {description}: {last_nodes}")
 
     try:
+        if "--before-unload" in sys.argv:
+            assert send(type="confirmUnload", enabled=True)
+            assert load(session, b"""
+              <button style="background:#246822;position:fixed;inset:0;appearance:none"
+                onclick="window.onbeforeunload = e => { e.preventDefault(); e.returnValue='stay'; };
+                  document.title='Edited'; this.onclick=()=>location.href='data:text/html,%3Ctitle%3EDestination%3C/title%3E'">Edit</button>
+            """)
+            click_painted_control(bytes.fromhex("246822"), "edit button")
+            wait_for(lambda e: e if e["title"] == "Edited" else None, "user edit", "title")
+            switch = bind("session_select_tab", boolean, pointer, ctypes.c_uint64, boolean)
+            click_painted_control(bytes.fromhex("246822"), "navigation button")
+            stale = wait_for(lambda e: e, "pending prompt", "beforeUnload")
+            assert switch(session, 1, False)
+            assert switch(session, 0, True)
+            assert not send(type="beforeUnload", id=stale["id"], leave=True)
+            for leave in (False, True):
+                click_painted_control(bytes.fromhex("246822"), "navigation button")
+                prompt = wait_for(lambda e: e, "leave confirmation", "beforeUnload")
+                assert not send(type="beforeUnload", id=prompt["id"] + 1, leave=True)
+                assert send(type="beforeUnload", id=prompt["id"], leave=leave)
+                assert not send(type="beforeUnload", id=prompt["id"], leave=True)
+            wait_for(lambda e: e if e["title"] == "Destination" else None, "approved navigation", "title")
+            assert send(type="confirmUnload", enabled=False)
+            print("Servo stay, leave and stale decision rejection passed")
         if "--page-metadata" in sys.argv:
             move = bind("session_notify_mouse_move", boolean, pointer,
                         ctypes.c_int32, ctypes.c_int32)
