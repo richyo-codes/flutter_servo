@@ -2,6 +2,10 @@
 
 Example application for the `flutter_servo` package.
 
+Use the star to save a page. Open **Bookmarks** (Ctrl+B) to visit saved pages
+or remove them with the star beside each entry. The sidebar stays open on wide
+windows and closes after selection on narrow screens.
+
 Open **Embedding demos** (the flask icon beside bookmarks) for bundled login /
 consent, license-reader, documentation, and video diagnostic pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.
