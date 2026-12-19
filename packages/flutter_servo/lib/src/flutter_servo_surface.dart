@@ -56,6 +56,14 @@ class FlutterServoController {
 
   Future<bool> goBack() => _attached._navigate('goBack');
 
+  /// Request keyboard focus for the attached desktop Servo surface.
+  void requestFocus() {
+    final state = _attached._nativeKey.currentState;
+    if (state != null && state.widget.enableInputPlumbing) {
+      state._focusNode.requestFocus();
+    }
+  }
+
   /// Select a persistent WebView in this texture (Linux and Windows Servo).
   /// Tab zero is the initial page. New IDs open about:blank.
   Future<bool> selectTab(int id, {bool closePrevious = false}) async {
