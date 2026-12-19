@@ -1,7 +1,7 @@
 # GitHub Browser Builds
 
 **Browser CI** runs on pushes, pull requests, and manual runs. It builds the
-Servo native libraries once for Linux x64, Linux ARM64, and Windows x64. The widget tests
+Servo native libraries on cache misses for Linux x64, Linux ARM64, and Windows x64. The widget tests
 use the Linux library, and each browser bundle uses the library for its
 platform. Each consumer checks the archive checksum and source commit before
 bundling it. After the shared checks pass, CI builds the example browser.
@@ -73,6 +73,25 @@ manual release targets a tag different from the workflow's branch.
 
 The browser and embedding package use the checked-in MIT licenses. No
 repository license variable is needed to publish a release.
+
+## Compiled library cache
+
+CI and release workflows reuse the finished Linux shared library or Windows
+DLL plus both ANGLE DLLs. The exact key includes the target, runner image
+family, Rust flags, tracked Rust tree (including lockfile, toolchain and
+vendored dependencies), Cargo configuration and build scripts. Dart-only
+changes do not invalidate it. To force a rebuild after a system toolchain
+change, bump the key prefix in `tools/native_cache_key.sh`.
+
+On a hit, the job skips toolchain setup and compilation, verifies the binary
+checksums and creates a fresh archive with the current license and version.
+`BUILD_INFO.txt` records the packaging commit and the original compilation
+commit. If verification fails, delete the affected `servo-binary-` entry in
+Actions > Caches and rerun the job.
+
+[GitHub cache scope](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+still applies. Branches and tags can reuse a warm default-branch cache, not
+arbitrary sibling branches. Concurrent cold runs can each compile Servo.
 
 ## Dart Package Releases
 

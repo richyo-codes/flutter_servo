@@ -28,6 +28,7 @@ jobs:
     runs-on: ${{ matrix.platform == 'linux-x64' && 'ubuntu-latest' || matrix.platform == 'linux-arm64' && 'ubuntu-24.04-arm' || 'windows-2022' }}
     timeout-minutes: 180
     env:
+      NATIVE_CACHE_DIR: .dart_tool/native-library-cache
       CARGO_INCREMENTAL: 0
       CARGO_BUILD_JOBS: 2
       TARGET: ${{ matrix.platform == 'linux-x64' && 'x86_64-unknown-linux-gnu' || matrix.platform == 'linux-arm64' && 'aarch64-unknown-linux-gnu' || 'x86_64-pc-windows-msvc' }}
@@ -36,21 +37,35 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.checkout_ref }}
+      - name: Fingerprint native build inputs
+        id: inputs
+        shell: bash
+        run: |
+          key="$(bash tools/native_cache_key.sh)"
+          echo "key=${key:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore compiled Servo libraries
+        id: binary
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.NATIVE_CACHE_DIR }}
+          key: ${{ steps.inputs.outputs.key }}
       - uses: astral-sh/setup-uv@v7
+        if: steps.binary.outputs.cache-hit != 'true'
         with:
           enable-cache: false
       - name: Set short Windows Cargo cache path
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: Add-Content -Path $env:GITHUB_ENV -Value 'CARGO_HOME=C:\ch' -Encoding utf8
       - uses: actions/cache@v5
+        if: steps.binary.outputs.cache-hit != 'true'
         with:
           path: |
             ${{ env.CARGO_HOME || '~/.cargo' }}/registry
             ${{ env.CARGO_HOME || '~/.cargo' }}/git
           key: native-${{ env.TARGET }}-${{ runner.os == 'Windows' && 'short-cargo-' || '' }}${{ hashFiles('packages/flutter_servo/rust/Cargo.lock') }}
       - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo apt-get update
@@ -61,7 +76,7 @@ jobs:
             liblzma-dev libssl-dev libsecret-1-dev libmimalloc-dev gperf m4 nasm xvfb curl ca-certificates
           uv python install 3.11
       - name: Install pinned Linux Rust toolchain
-        if: runner.os == 'Linux'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Linux'
         shell: bash
         run: |
           toolchain="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' packages/flutter_servo/rust/rust-toolchain.toml)"
@@ -78,27 +93,27 @@ jobs:
           rustup toolchain install "$toolchain" --profile minimal --target "$TARGET"
           rustup run "$toolchain" cargo --version
       - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         with:
           arch: x64
       - uses: subosito/flutter-action@v2
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         with:
           channel: stable
       - uses: KyleMayes/install-llvm-action@v2
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         with:
           version: '20.1'
           directory: ${{ runner.temp }}/llvm
       - name: Build Linux native library
-        if: runner.os == 'Linux'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Linux'
         working-directory: packages/flutter_servo/rust
         run: |
           toolchain="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)"
           test -n "$toolchain"
           rustup run "$toolchain" cargo build --locked --release --features servo-engine --target "$TARGET" --target-dir "$RUNNER_TEMP/servo-native"
       - name: Build Windows native library
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           $env:LIBCLANG_PATH = Join-Path $env:LLVM_PATH 'bin'
@@ -106,6 +121,9 @@ jobs:
           Set-Location packages/flutter_servo/rust
           cargo build --locked --release --features servo-engine --target $env:TARGET --target-dir "$env:RUNNER_TEMP/servo-native"
       - name: Package and check native libraries
+        env:
+          NATIVE_CACHE_HIT: ${{ steps.binary.outputs.cache-hit }}
+          NATIVE_CACHE_KEY: ${{ steps.inputs.outputs.key }}
         shell: bash
         run: bash tools/package_native_assets.sh
       - uses: actions/upload-artifact@v6

@@ -57,6 +57,10 @@ jobs:
         run: cargo test --locked --manifest-path packages/flutter_servo/rust/Cargo.toml --lib
       - name: Test Linux packaging
         run: python3 tools/test_browser_rpm.py
+      - name: Test compiled library cache
+        run: |
+          shellcheck tools/{native_cache_key,package_native_assets,test_native_cache}.sh
+          bash tools/test_native_cache.sh
       - name: Check packaging scripts
         run: shellcheck -x tools/build_browser_{rpm,deb}.sh tools/linux_browser_packaging.sh tools/install_gtk4_prebuilt_engine.sh tools/verify_{linux,gtk4}_bundle.sh
       - name: Report disk usage
