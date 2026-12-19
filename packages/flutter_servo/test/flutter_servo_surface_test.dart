@@ -808,8 +808,9 @@ void main() {
         {'index': 1, 'label': 'Open link in new window', 'enabled': false},
       ],
     });
-    await tester.pumpAndSettle();
-    expect(find.text('Copy link address'), findsOneWidget);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Copy link address').hitTestable(), findsOneWidget);
     expect(
       tester
           .widget<PopupMenuItem<int>>(

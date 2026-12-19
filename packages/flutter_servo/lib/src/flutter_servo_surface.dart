@@ -880,19 +880,11 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final position = overlay.globalToLocal(globalPosition);
-    final colors = Theme.of(context).colorScheme;
     final index = await showMenu<int>(
       context: context,
       requestFocus: false,
-      color: colors.surfaceContainerHigh,
-      surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       clipBehavior: Clip.antiAlias,
-      menuPadding: const EdgeInsets.symmetric(vertical: 5),
       constraints: const BoxConstraints(minWidth: 176, maxWidth: 320),
       position: RelativeRect.fromRect(
         Rect.fromLTWH(position.dx, position.dy, 0, 0),
