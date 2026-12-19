@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_servo/flutter_servo.dart';
 import 'package:flutter_servo_example/main.dart';
@@ -138,6 +139,63 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
+
+    testServoWidgets('tab menu targets the clicked tab without selecting it', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return switch (call.method) {
+          'createTexture' || 'resizeTexture' => 1,
+          _ => true,
+        };
+      });
+      const url = 'https://example.org/';
+      await tester.pumpWidget(const ServoBrowserApp(initialUrl: url));
+      await tester.pump();
+      Future<void> menu() async {
+        await tester.tap(
+          find.byKey(const ValueKey('tab-0')),
+          buttons: kSecondaryMouseButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Duplicate tab').hitTestable(), findsOneWidget);
+      }
+
+      await menu();
+      await tester.tap(find.text('New tab'));
+      await tester.pumpAndSettle();
+      await menu();
+      await tester.tap(find.text('Duplicate tab'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        (calls.lastWhere((c) => c.method == 'setUrl').arguments as List).first,
+        url,
+      );
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      calls.clear();
+      await menu();
+      await tester.tap(find.text('Close tab'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('tab-0')), findsNothing);
+      expect(calls.where((c) => c.method == 'selectTab'), isEmpty);
+      expect(
+        calls
+            .where((c) => c.method == 'respondToControl')
+            .map((c) => jsonDecode(c.arguments as String)),
+        [
+          {'type': 'closeBackgroundTab', 'id': 0},
+        ],
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testServoWidgets('dragging a tab keeps the selected WebView', (
       tester,

@@ -14,7 +14,10 @@ example does not yet include an iOS runner. See
 
 ## Desktop tabs
 
-On Linux and Windows, drag a tab to reorder it or use these shortcuts:
+On Linux and Windows, drag a tab to reorder it. Right-click a tab to open a
+new tab, duplicate its page, copy its address, or close it. Closing a background
+tab leaves the current page active. Duplicate and copy use the submitted
+address, not a draft in the address bar.
 
 | Shortcut | Action |
 | --- | --- |
