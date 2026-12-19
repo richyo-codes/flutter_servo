@@ -48,8 +48,8 @@ and `flutter-servo-browser-gtk4`, each with a command and desktop entry. RPMs
 store their private bundles under `/usr/lib64` and DEBs under `/usr/lib`.
 Packaging rewrites build-tree RUNPATHs in a temporary copy and derives system
 dependencies from the binaries. The packages require distributions with system
-libraries compatible with their build runner. GPU sharing remains opt-in through
-`FLUTTER_SERVO_GPU_TEXTURES=1`.
+libraries compatible with their build runner. The GTK3 example tries
+[GPU sharing on Wayland](linux.md#gpu-transfer); Xvfb checks use software GL.
 
 Build packages locally from existing release bundles:
 

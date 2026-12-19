@@ -48,11 +48,28 @@ the installer used by CI, and RPM and DEB packages for both GTK variants.
 
 ## GPU Transfer
 
-The experimental `FLUTTER_SERVO_GPU_TEXTURES=1` path uses EGL images, with
-linear GBM DMA-BUFs across displays. It reuses same-size GPU storage and uses
-native fence FDs where available. The path still performs a GPU copy.
-Drivers without fence export use blocking synchronization, and failed exports
-fall back to CPU transfer.
+The GTK3 example tries GPU sharing automatically when `WAYLAND_DISPLAY` is
+set, `GDK_BACKEND` is unset or `wayland`, and `LIBGL_ALWAYS_SOFTWARE` is unset.
+Set `FLUTTER_SERVO_GPU_TEXTURES=0` before launch to disable sharing. The
+runner preserves your `DRI_PRIME` and `LIBGL_ALWAYS_SOFTWARE` settings.
+Other host apps must opt in with `FLUTTER_SERVO_GPU_TEXTURES=1` before launch.
+
+The plugin copies the Servo framebuffer into reusable EGL image storage and
+blits it into Flutter's texture, flipping it vertically. Across EGL displays
+it uses a linear GBM DMA-BUF. This avoids CPU pixel readback, not all GPU
+copies. Drivers without native fence FD support use blocking synchronization.
+If Flutter uses GLX rather than EGL, or sharing fails, frames use CPU upload.
+
+To check the actual transfer path from the repository root:
+
+```sh
+app=packages/flutter_servo/example/build/linux/x64/release/bundle/flutter_servo_example
+FLUTTER_SERVO_TRACE_STARTUP=1 "$app"
+```
+
+Look for `servo-startup texture_acquired shared` or `texture_acquired upload`.
+This reports the first page frame; the renderer name alone does not prove
+sharing. See the [startup benchmark](startup-benchmark.md) for repeated runs.
 
 Run `bash tools/run_shared_frame_probe.sh` from the repository root to check
 same-display and cross-display transfers on your driver.
