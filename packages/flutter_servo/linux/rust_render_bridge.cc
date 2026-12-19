@@ -268,6 +268,10 @@ RustRenderBridge* rust_render_bridge_new() {
   return self;
 }
 
+bool rust_render_bridge_supports_paint(RustRenderBridge* self) {
+  return self && self->paint;
+}
+
 bool rust_render_bridge_paint(RustRenderBridge* self, RustRenderSessionHandle session,
                               uint32_t width, uint32_t height) {
   return self && session && self->paint && self->paint(session, width, height);

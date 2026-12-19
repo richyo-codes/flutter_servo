@@ -111,6 +111,7 @@ GBytes* rust_render_bridge_render_frame(RustRenderBridge* self,
                                         uint32_t height);
 
 bool rust_render_bridge_supports_owned_frames(RustRenderBridge* self);
+bool rust_render_bridge_supports_paint(RustRenderBridge* self);
 bool rust_render_bridge_paint(RustRenderBridge* self, RustRenderSessionHandle session,
                               uint32_t width, uint32_t height);
 

@@ -236,11 +236,15 @@ static bool render_texture(FlutterServoPlugin* self) {
                                          self->display_scale, self->page_zoom);
     const uint32_t width = servo_texture_get_width(self->texture);
     const uint32_t height = servo_texture_get_height(self->texture);
-    if (servo_texture_wants_shared_frame(self->texture) &&
+    bool use_cpu = !servo_texture_wants_shared_frame(self->texture) ||
+                   !rust_render_bridge_supports_paint(self->rust_render_bridge);
+    if (!use_cpu &&
         rust_render_bridge_paint(self->rust_render_bridge, self->session, width, height)) {
       rendered = servo_texture_publish_current_frame(self->texture);
+      // Retry via CPU on export failure, not while waiting for a Servo frame.
+      use_cpu = !rendered;
     }
-    if (!rendered && rust_render_bridge_supports_owned_frames(self->rust_render_bridge)) {
+    if (use_cpu && rust_render_bridge_supports_owned_frames(self->rust_render_bridge)) {
       GBytes* frame = rust_render_bridge_render_frame(
           self->rust_render_bridge, self->session, width, height);
       if (frame != nullptr) {
@@ -249,7 +253,7 @@ static bool render_texture(FlutterServoPlugin* self) {
           g_bytes_unref(frame);
         }
       }
-    } else if (!rendered) {
+    } else if (use_cpu) {
       rendered = rust_render_bridge_render_session(
           self->rust_render_bridge, self->session, width, height,
           servo_texture_get_buffer(self->texture),
