@@ -5,7 +5,7 @@ Servo native libraries once for Linux x64 and Windows x64. The widget tests
 use the Linux library, and each browser bundle uses the library for its
 platform. Each consumer checks the archive checksum and source commit before
 bundling it. After the shared checks pass, CI builds the example browser.
-All bundles contain the login, licenses, documentation, and video demos. Linux
+All bundles contain the login, licenses, documentation, video, and controls demos. Linux
 uploads a tarball, RPM, and DEB for each GTK variant. Windows uploads a ZIP. Downloads appear under
 the run's **Artifacts** section and are retained for 14 days.
 

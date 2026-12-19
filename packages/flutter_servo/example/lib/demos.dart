@@ -3,7 +3,8 @@ enum BrowserDemo {
   login('Login / consent', 'login'),
   licenses('License notices', 'licenses'),
   documentation('Documentation', 'documentation'),
-  video('Video playback', 'video');
+  video('Video playback', 'video'),
+  controls('HTML controls', 'controls');
 
   const BrowserDemo(this.label, this.id);
   final String label;

@@ -93,7 +93,7 @@ jobs:
           $name = "flutter-servo-browser-$version-windows-x64-release"
           "ARTIFACT_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $bundle = 'packages/flutter_servo/example/build/windows/x64/runner/Release'
-          foreach ($demo in @('login', 'licenses', 'documentation', 'video')) {
+          foreach ($demo in @('login', 'licenses', 'documentation', 'video', 'controls')) {
             $asset = Get-Item "$bundle/data/flutter_assets/assets/demos/$demo.html"
             if ($asset.Length -eq 0) { throw "Bundled demo $demo is empty" }
           }

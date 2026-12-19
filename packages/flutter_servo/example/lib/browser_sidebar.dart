@@ -120,6 +120,10 @@ class BrowserWorkspace extends StatelessWidget {
         if (demos) {
           final demo = BrowserDemo.values[index];
           final (icon, hint) = switch (demo) {
+            BrowserDemo.controls => (
+              Icons.tune_rounded,
+              'Design a trail postcard',
+            ),
             BrowserDemo.login => (
               Icons.lock_outline,
               'Try a mock consent flow',

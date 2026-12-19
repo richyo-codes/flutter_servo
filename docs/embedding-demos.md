@@ -1,7 +1,7 @@
 # Embedding demos
 
 Run the existing browser example, then open **Embedding demos** (the flask icon
-beside bookmarks). All four examples use the same native Servo surface. Their
+beside bookmarks). All five examples use the same native Servo surface. Their
 HTML lives in `packages/flutter_servo/example/assets/demos/` and can also be
 opened in another browser for comparison. Switch to the phone viewport to test
 responsive content. Android uses the system WebView, not Servo; see
@@ -13,6 +13,7 @@ responsive content. Android uses the system WebView, not Servo; see
 | License notices | Search, clear the filter, expand notices, select and copy text. Notices are fictional, not a license inventory. |
 | Documentation | Follow anchors, scroll, select code, type scratch notes, expand troubleshooting. Entirely offline. |
 | Video playback | Choose MP4 or WebM, explicitly play, pause, seek and resize. Inspect capability hints, media events and errors. Requires network access. |
+| HTML controls | Edit a postcard caption, choose tinted stock, hover over the image, and select local photos. After editing, choose **Leave editor**, then **Stay** or **Leave**. See [desktop limitations](kiosk.md#desktop-form-controls). |
 
 ## Authentication boundary
 
