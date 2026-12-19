@@ -43,6 +43,25 @@ class ServoBrowserApp extends StatelessWidget {
           surface: chrome,
         ),
         scaffoldBackgroundColor: chrome,
+        popupMenuTheme: PopupMenuThemeData(
+          color: const Color(0xFF171D24),
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.black87,
+          elevation: 6,
+          menuPadding: const EdgeInsets.symmetric(vertical: 4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(9),
+            side: const BorderSide(color: Color(0xFF34404C)),
+          ),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontSize: 13,
+              color: states.contains(WidgetState.disabled)
+                  ? const Color(0xFF788694)
+                  : const Color(0xFFE5ECF3),
+            ),
+          ),
+        ),
         useMaterial3: true,
       ),
       home: BrowserPage(initialUrl: initialUrl),
