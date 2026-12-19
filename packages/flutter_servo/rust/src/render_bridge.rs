@@ -73,6 +73,7 @@ impl EventLoopWaker for SessionWaker {
 }
 
 struct SessionDelegate {
+    confirm_unload: Cell<bool>,
     host_navigation_policy: Cell<bool>,
     allowed_origins: Option<Rc<Vec<url::Origin>>>,
     cursor_update: Cell<Option<servo::Cursor>>,
@@ -92,6 +93,7 @@ impl Default for SessionDelegate {
     fn default() -> Self {
         Self {
             allowed_origins: None,
+            confirm_unload: Cell::new(false),
             host_navigation_policy: Cell::new(false),
             cursor_update: Cell::new(Some(servo::Cursor::Default)),
             favicon_dirty: Cell::new(true),
@@ -131,6 +133,14 @@ impl SessionDelegate {
 }
 
 impl WebViewDelegate for SessionDelegate {
+    fn request_unload(&self, _: WebView, request: servo::AllowOrDenyRequest) {
+        if self.confirm_unload.get() && !self.crashed.get() {
+            self.controls.borrow_mut().request_unload(request);
+        } else {
+            request.allow();
+        }
+    }
+
     fn notify_favicon_changed(&self, _: WebView) {
         self.favicon_dirty.set(true);
     }
@@ -431,6 +441,11 @@ impl ServoRenderSession {
             view.set_accessibility_active(false);
             view.hide();
         }
+        // Only the active tab can present UI. Never leave a script waiting
+        // for a response from a parked WebView.
+        next.delegate
+            .confirm_unload
+            .set(self.delegate.confirm_unload.replace(false));
         self.delegate.controls.borrow_mut().reset();
         let previous = ParkedTab {
             webview: std::mem::replace(&mut self.webview, next.webview),
@@ -810,6 +825,7 @@ impl ServoRenderSession {
                 };
                 // Keep the engine/context, but isolate callbacks from the failed WebView.
                 let delegate = Rc::new(SessionDelegate {
+                    confirm_unload: self.delegate.confirm_unload.clone(),
                     allowed_origins: self.delegate.allowed_origins.clone(),
                     host_navigation_policy: self.delegate.host_navigation_policy.clone(),
                     ..SessionDelegate::default()
@@ -869,6 +885,7 @@ impl Drop for ServoRenderSession {
     fn drop(&mut self) {
         self.wake_callback.set(None, null_mut());
         render_log!("flutter_servo: rust session shutdown start");
+        self.delegate.confirm_unload.set(false);
         self.delegate.controls.borrow_mut().reset();
         if let Some(context) = self.rendering_context.as_ref() {
             // Flutter may have changed the current GL context since the last paint.

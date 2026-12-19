@@ -317,6 +317,69 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testServoWidgets('leave confirmation requires an explicit decision', (
+    tester,
+  ) async {
+    final messages = <Map<String, dynamic>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+        return 1;
+      }
+      if (call.method == 'respondToControl') {
+        messages.add(
+          jsonDecode(call.arguments as String) as Map<String, dynamic>,
+        );
+        return true;
+      }
+      return null;
+    });
+    Future<void> open(int id) async {
+      await sendControl({'type': 'beforeUnload', 'id': id});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Leave this page?'), findsOneWidget);
+    }
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FlutterServoSurface.html(
+          content: '<p>Edited</p>',
+          fallback: SizedBox(),
+          enableBeforeUnload: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final settings = messages.where((e) => e['type'] == 'confirmUnload');
+    expect(settings.single['enabled'], true);
+    await open(1);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    await open(2);
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    await open(3);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave this page?'), findsNothing);
+    await open(4);
+    await sendControl({'type': 'hideBeforeUnload', 'id': 4});
+    await tester.pumpAndSettle();
+    expect(find.text('Leave this page?'), findsNothing);
+    expect(
+      messages
+          .where((e) => e['type'] == 'beforeUnload')
+          .map((e) => (e['id'], e['leave'])),
+      [(1, false), (2, true), (3, false), (4, false)],
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(settings.last['enabled'], false);
+  });
+
   testServoWidgets('forwards and clears desktop page metadata', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
