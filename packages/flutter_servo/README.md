@@ -37,13 +37,19 @@ FlutterServoSurface.url(
 Desktop surfaces support navigation, page zoom, monitor DPI, keyboard and
 pointer input, and Servo context menus. Pass `enableContextMenu: true` from a
 Material host to show page menus. Set `pageZoom` from 0.5 to 3.0 for page
-scaling without reloading. See [backend capabilities](../../docs/backends.md)
+scaling without reloading. See [backend capabilities](https://github.com/richyo-codes/flutter_servo/blob/main/docs/backends.md)
 for platform differences.
 
 Pass a `FlutterServoController` to a surface to load URLs or HTML, navigate
 back and forward, reload, or set desktop zoom. Use one controller per
 surface. The desktop native plugin currently supports one mounted surface
-per engine; controlled mobile WebViews can be mounted independently.
+per engine. Use `controller.selectTab(id)` to switch between persistent desktop
+tabs on that surface. Controlled mobile WebViews can be mounted independently.
+
+Desktop HTML dropdowns and image alt-text tooltips work with input enabled.
+Set `onPickUploadFiles` to handle file inputs and `enableBeforeUnload: true`
+to confirm page-initiated navigation when Servo requests it. This does not
+protect host loads, closing tabs, or quitting the app.
 
 Building a kiosk? See [navigation restrictions and visitor data](https://github.com/richyo-codes/flutter_servo/blob/main/docs/kiosk.md)
 before enabling remote content. These controls require a matching native build
@@ -51,14 +57,14 @@ and are not a substitute for OS isolation or outbound network policy.
 
 ## Precompiled Servo
 
-To skip compiling Servo on Linux or Windows x64, add this to your app's
-`pubspec.yaml` for `flutter_servo` 0.1.2:
+To skip compiling Servo on Linux (x64 or ARM64) or Windows (x64), add this
+to your app's `pubspec.yaml` for `flutter_servo` 0.3.0:
 
 ```yaml
 hooks:
   user_defines:
     flutter_servo:
-      prebuilt_native_tag: native-v0.2.3
+      prebuilt_native_tag: native-v0.3.0
 ```
 
 The first build downloads Servo; later builds reuse it. Omit the setting to
@@ -68,8 +74,8 @@ for offline setup and system requirements.
 
 ## Build and Test
 
-- [Linux GTK3 and GTK4 builds](../../docs/linux.md)
-- [Windows setup](../../docs/windows.md)
-- [Precompiled libraries, profiling, and bridge generation](../../docs/native-builds.md)
-- [Example browser and screen-reader tests](../../docs/embedding-demos.md)
-- [CI artifacts and Linux packages](../../docs/github-actions.md)
+- [Linux GTK3 and GTK4 builds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/linux.md)
+- [Windows setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/windows.md)
+- [Precompiled libraries, profiling, and bridge generation](https://github.com/richyo-codes/flutter_servo/blob/main/docs/native-builds.md)
+- [Example browser and screen-reader tests](https://github.com/richyo-codes/flutter_servo/blob/main/docs/embedding-demos.md)
+- [CI artifacts and Linux packages](https://github.com/richyo-codes/flutter_servo/blob/main/docs/github-actions.md)

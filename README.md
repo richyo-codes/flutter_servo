@@ -49,14 +49,15 @@ usage and [native build setup](docs/native-builds.md) for build options.
 
 ## Precompiled Servo
 
-To skip compiling Servo on Linux or Windows x64, add this to your app's
-`pubspec.yaml` for `flutter_servo` 0.1.2:
+To skip compiling Servo on Linux (x64 or ARM64) or Windows (x64), match the
+native tag to your package version. For `flutter_servo` 0.3.0, add this to
+your app's `pubspec.yaml` once the native release is available:
 
 ```yaml
 hooks:
   user_defines:
     flutter_servo:
-      prebuilt_native_tag: native-v0.1.2
+      prebuilt_native_tag: native-v0.3.0
 ```
 
 The first build downloads Servo; later builds reuse it. Omit the setting to
@@ -66,7 +67,7 @@ for offline setup and system requirements.
 ## Example Browser
 
 The [example browser](packages/flutter_servo/example) is a standalone Flutter
-app that demonstrates navigation, bookmarks, and embedding demos.
+app with persistent desktop tabs, a bookmarks sidebar, and five embedding demos.
 
 ![The Flutter Servo example browser displaying a Space Weather bulletin with a geomagnetic activity chart, aurora illustration, and magnetometer log](docs/screenshots/rendering.png)
 
