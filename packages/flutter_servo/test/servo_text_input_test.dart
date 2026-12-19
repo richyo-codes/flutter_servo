@@ -23,6 +23,14 @@ void main() {
       size: const Size(400, 300),
       transform: Matrix4.identity(),
     );
+    tester.testTextInput.enterText('a');
+    await tester.pump();
+    expect(events, [
+      ['start', ''],
+      ['update', 'a'],
+      ['end', 'a'],
+    ]);
+    events.clear();
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: 'ni',
@@ -41,6 +49,7 @@ void main() {
     expect(events, [
       ['start', ''],
       ['update', 'ni'],
+      ['update', '你'],
       ['end', '你'],
     ]);
     expect(client.currentTextEditingValue.text, isEmpty);
@@ -55,7 +64,10 @@ void main() {
     await tester.pump();
     client.close();
     await tester.pump();
-    expect(events.last, ['end', '']);
+    expect(events.sublist(events.length - 2), [
+      ['update', ''],
+      ['end', ''],
+    ]);
     expect(client.attached, isFalse);
     client.updateEditingValue(const TextEditingValue(text: 'late'));
     await tester.pump();
