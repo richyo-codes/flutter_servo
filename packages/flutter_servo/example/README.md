@@ -6,6 +6,11 @@ Use the star to save a page. Open **Bookmarks** (Ctrl+B) to visit saved pages
 or remove them with the star beside each entry. The sidebar stays open on wide
 windows and closes after selection on narrow screens.
 
+Servo blocks popup windows. If you click an HTTP(S) link that requests a new
+window, the desktop example offers **Open link in new tab** when it has a recent
+hover URL. Check the displayed link first: Servo doesn't provide the popup's
+destination, so this opens the hovered link independently.
+
 Open **Embedding demos** (the flask icon beside bookmarks) for bundled login /
 consent, license-reader, documentation, and video diagnostic pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.
