@@ -7,7 +7,6 @@
 
 #include <atomic>
 #include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -54,8 +53,9 @@ struct TextureState {
   std::mutex mutex;
   std::shared_ptr<Frame> frame;
   const bool trace_startup = [] {
-    const char *value = std::getenv("FLUTTER_SERVO_TRACE_STARTUP");
-    return value && std::string(value) == "1";
+    wchar_t value[2] = {};
+    return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
+           value[0] == L'1';
   }();
   bool traced_publish = false;
   bool traced_acquire = false;
@@ -436,9 +436,9 @@ private:
         invalid();
         return;
       }
-      const auto *small = std::get_if<int32_t>(&(*list)[0]);
-      const auto *large = std::get_if<int64_t>(&(*list)[0]);
-      const int64_t id = small ? *small : (large ? *large : -1);
+      const auto *id32 = std::get_if<int32_t>(&(*list)[0]);
+      const auto *id64 = std::get_if<int64_t>(&(*list)[0]);
+      const int64_t id = id32 ? *id32 : (id64 ? *id64 : -1);
       const auto *close_previous = std::get_if<bool>(&(*list)[1]);
       if (id < 0 || !close_previous) {
         invalid();
