@@ -79,7 +79,8 @@ struct SessionDelegate {
     cursor_update: Cell<Option<servo::Cursor>>,
     favicon_dirty: Cell<bool>,
     status_dirty: Cell<bool>,
-    document_ready: Cell<bool>,
+    navigation_start: Cell<Option<Instant>>,
+    document_epoch: Cell<Option<u64>>,
     frame_ready: Cell<bool>,
     load_status: Cell<LoadStatus>,
     animating: Cell<bool>,
@@ -98,7 +99,8 @@ impl Default for SessionDelegate {
             cursor_update: Cell::new(Some(servo::Cursor::Default)),
             favicon_dirty: Cell::new(true),
             status_dirty: Cell::new(true),
-            document_ready: Cell::new(false),
+            navigation_start: Cell::new(None),
+            document_epoch: Cell::new(None),
             frame_ready: Cell::new(false),
             load_status: Cell::new(LoadStatus::Started),
             animating: Cell::new(false),
@@ -114,7 +116,8 @@ impl SessionDelegate {
     fn begin_navigation(&self) {
         self.cursor_update.set(Some(servo::Cursor::Default));
         self.controls.borrow_mut().reset();
-        self.document_ready.set(false);
+        self.navigation_start.set(Some(Instant::now()));
+        self.document_epoch.set(None);
         self.frame_ready.set(false);
         self.load_status.set(LoadStatus::Started);
     }
@@ -123,12 +126,20 @@ impl SessionDelegate {
         self.frame_ready.set(false);
     }
 
-    fn is_scene_ready(&self) -> bool {
-        self.document_ready.get() && self.frame_ready.get()
-    }
-
-    fn has_frame(&self) -> bool {
-        self.frame_ready.get()
+    fn record_first_paint(&self) {
+        // Frames queued before the document signal can still show the old page.
+        if self
+            .document_epoch
+            .get()
+            .is_some_and(|epoch| epoch != self.frame_epoch.get())
+        {
+            if let Some(start) = self.navigation_start.take() {
+                render_log!(
+                    "flutter_servo: rust first document paint after {} ms",
+                    start.elapsed().as_millis()
+                );
+            }
+        }
     }
 }
 
@@ -244,12 +255,18 @@ impl WebViewDelegate for SessionDelegate {
         }
         render_log!("flutter_servo: rust delegate load status {status:?}");
         if matches!(status, LoadStatus::Started) {
+            if self.navigation_start.get().is_none() || self.document_epoch.get().is_some() {
+                self.navigation_start.set(Some(Instant::now()));
+            }
+            self.document_epoch.set(None);
             self.controls.borrow_mut().cancel_picker();
             self.controls.borrow_mut().cancel_transient();
             self.controls.borrow_mut().cancel_dialog();
         }
-        if matches!(status, LoadStatus::HeadParsed | LoadStatus::Complete) {
-            self.document_ready.set(true);
+        if matches!(status, LoadStatus::HeadParsed | LoadStatus::Complete)
+            && self.document_epoch.get().is_none()
+        {
+            self.document_epoch.set(Some(self.frame_epoch.get()));
         }
         self.load_status.set(status);
     }
@@ -705,7 +722,6 @@ impl ServoRenderSession {
 
     fn paint(&mut self, size: &FrameSize) -> bool {
         if !self.prepare_for_render(size.width, size.height) {
-            render_log!("flutter_servo: rust render prepare failed");
             return false;
         }
 
@@ -721,6 +737,7 @@ impl ServoRenderSession {
                 render_log!("servo-startup paint_start");
             }
             webview.paint();
+            self.delegate.record_first_paint();
         } else {
             render_log!("flutter_servo: rust render missing webview");
             return false;
@@ -821,6 +838,7 @@ impl ServoRenderSession {
             render_log!("flutter_servo: rust render loading pending content");
             if self.webview.is_none() || self.delegate.crashed.get() {
                 let Some(servo) = self.servo.as_ref() else {
+                    render_log!("flutter_servo: rust render missing Servo for navigation");
                     return false;
                 };
                 // Keep the engine/context, but isolate callbacks from the failed WebView.
@@ -830,6 +848,7 @@ impl ServoRenderSession {
                     host_navigation_policy: self.delegate.host_navigation_policy.clone(),
                     ..SessionDelegate::default()
                 });
+                delegate.begin_navigation();
                 let webview = WebViewBuilder::new(servo, rendering_context.clone())
                     .delegate(delegate.clone())
                     .hidpi_scale_factor(Scale::new(self.display_scale))
@@ -864,13 +883,11 @@ impl ServoRenderSession {
             return false;
         }
 
-        if !self.delegate.is_scene_ready() {
-            // The wake-driven GTK pump will retry when Servo publishes a frame.
-            // Never wait for a scene on the UI thread.
-            return self.delegate.has_frame();
+        // A pending frame is normal. Let the wake-driven pump retry without blocking.
+        if !self.delegate.frame_ready.get() && self.trace_first_paint {
+            render_log!("servo-startup waiting_for_frame");
         }
-
-        true
+        self.delegate.frame_ready.get()
     }
 
     fn current_url(&self) -> Result<Url, String> {
