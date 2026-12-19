@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the native accessibility bridge against a real Servo document."""
 
+import base64
 import ctypes
 import json
 from pathlib import Path
@@ -88,6 +89,40 @@ def main(library_path):
         raise AssertionError(f"No matching accessibility update for {description}: {last_nodes}")
 
     try:
+        if "--page-metadata" in sys.argv:
+            move = bind("session_notify_mouse_move", boolean, pointer,
+                        ctypes.c_int32, ctypes.c_int32)
+            assert load(session, b"""
+                <script>
+                  let count = 0;
+                  window.onfocus = () => document.title = 'focus-' + (++count);
+                  window.onblur = () => document.title = 'blur';
+                </script>
+                <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=">
+                <a style="position:absolute;inset:0 auto auto 0;width:200px;height:100px"
+                   href="https://example.org/target">Hover me</a>
+            """)
+            icon = wait_for(lambda e: e.get("png"), "page icon", "favicon")
+            assert base64.b64decode(icon).startswith(b"\x89PNG")
+            assert move(session, 50, 30)
+            wait_for(lambda e: True if e.get("text") == "https://example.org/target" else None,
+                     "link destination", "statusText")
+            assert move(session, 300, 250)
+            wait_for(lambda e: True if not e.get("text") else None,
+                     "link exit", "statusText")
+            print("Servo favicon and link preview passed")
+            focus = bind("session_focus_webview", boolean, pointer)
+            select = bind("session_select_tab", boolean, pointer, ctypes.c_uint64, boolean)
+            assert focus(session)
+            wait_for(lambda e: True if e.get("title") == "focus-1" else None,
+                     "initial keyboard focus", "title")
+            assert select(session, 1, False)
+            wait_for(lambda e: True, "second tab creation", "statusText")
+            assert select(session, 0, True)
+            wait_for(lambda e: True if e.get("title") == "focus-2" else None,
+                     "restored keyboard focus", "title")
+            print("Servo tab focus restoration passed")
+            return
         assert send(type="accessibilityEnabled", enabled=True)
         assert load(session, b"""
             <h1>Accessibility probe</h1>

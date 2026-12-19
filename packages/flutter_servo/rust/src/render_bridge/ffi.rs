@@ -383,9 +383,58 @@ unsafe fn take_control_event(session: *mut c_void) -> *mut c_char {
                 .or_else(|| session.delegate.controls.borrow_mut().take_event())
         });
     control_event
+        .or_else(|| {
+            let view = session.webview.as_ref()?;
+            if session.delegate.status_dirty.take() {
+                let status = view.status_text().filter(|s| s.len() <= 4096);
+                return Some(serde_json::json!({"type":"statusText","text":status}).to_string());
+            }
+            if session.delegate.favicon_dirty.take() {
+                let png = view.favicon().as_deref().and_then(favicon_png);
+                return Some(serde_json::json!({"type":"favicon","png":png}).to_string());
+            }
+            None
+        })
         .or_else(|| session.delegate.accessibility.borrow_mut().take_event())
         .and_then(|event| std::ffi::CString::new(event).ok())
         .map_or(null_mut(), std::ffi::CString::into_raw)
+}
+
+fn favicon_png(icon: &servo::Image) -> Option<String> {
+    use base64::Engine;
+    use image::{DynamicImage, ImageFormat, RgbaImage};
+    use servo::PixelFormat;
+
+    let (w, h) = (icon.width, icon.height);
+    if !(1..=512).contains(&w) || !(1..=512).contains(&h) {
+        return None;
+    }
+    let channels = match icon.format {
+        PixelFormat::K8 => 1,
+        PixelFormat::KA8 => 2,
+        PixelFormat::RGB8 => 3,
+        PixelFormat::RGBA8 | PixelFormat::BGRA8 => 4,
+    };
+    let bytes = icon.data();
+    if bytes.len() != (w * h) as usize * channels {
+        return None;
+    }
+    let rgba = RgbaImage::from_fn(w, h, |x, y| {
+        let p = &bytes[((y * w + x) as usize * channels)..];
+        image::Rgba(match icon.format {
+            PixelFormat::K8 => [p[0], p[0], p[0], 255],
+            PixelFormat::KA8 => [p[0], p[0], p[0], p[1]],
+            PixelFormat::RGB8 => [p[0], p[1], p[2], 255],
+            PixelFormat::RGBA8 => [p[0], p[1], p[2], p[3]],
+            PixelFormat::BGRA8 => [p[2], p[1], p[0], p[3]],
+        })
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(rgba)
+        .thumbnail(32, 32)
+        .write_to(&mut png, ImageFormat::Png)
+        .ok()?;
+    Some(base64::engine::general_purpose::STANDARD.encode(png.into_inner()))
 }
 
 #[no_mangle]

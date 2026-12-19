@@ -11,6 +11,8 @@ crate-type = ["cdylib", "staticlib"]
 default = []
 servo-engine = [
     "dep:accesskit",
+    "dep:base64",
+    "dep:image",
     "dep:dpi",
     "dep:percent-encoding",
     "dep:servo",
@@ -23,6 +25,8 @@ servo-engine = [
 ]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 accesskit = { version = "0.24.1", optional = true }
 flutter_rust_bridge = "=2.13.0"
 keyboard-types = "0.8.3"

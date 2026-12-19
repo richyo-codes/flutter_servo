@@ -65,6 +65,13 @@ events, and system clipboard support. Flutter forwards IME preedit and Unicode
 commits. Surrounding-text editing, reconversion, and autofill are unimplemented,
 and native candidate-window behavior still needs interactive validation.
 
+On desktop, use `FlutterServoController.requestFocus()` to return keyboard
+focus to the page after handling a browser command. The surface reports
+`onFaviconChanged` (PNG bytes) and `onStatusTextChanged` (for example, a hovered
+link). Clear the corresponding UI when the callback receives null. Treat
+status text as page information, not as a verified origin or navigation event.
+These callbacks require a native library built with the metadata support.
+
 ## Isolation
 
 Desktop Servo runs inside the host process. The Linux Flatpak confines the

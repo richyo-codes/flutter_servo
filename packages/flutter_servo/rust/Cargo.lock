@@ -4798,11 +4798,13 @@ name = "rust_lib_flutter_servo"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "base64 0.22.1",
  "dpi",
  "euclid",
  "flutter_rust_bridge",
  "gleam",
  "glow",
+ "image",
  "keyboard-types",
  "percent-encoding",
  "serde_json",
