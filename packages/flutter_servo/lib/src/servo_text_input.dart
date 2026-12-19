@@ -68,9 +68,16 @@ class ServoTextInput with TextInputClient {
     });
   }
 
-  void close() {
-    if (_composing) _send('end', '');
+  void _commit(String text) {
+    if (!_composing) _send('start', '');
+    // Servo inserts or replaces preedit on update. End only clears selection.
+    _send('update', text);
+    _send('end', text);
     _composing = false;
+  }
+
+  void close() {
+    if (_composing) _commit('');
     _connection?.close();
     _connection = null;
     _id = null;
@@ -91,9 +98,7 @@ class ServoTextInput with TextInputClient {
       _composing = true;
       _send('update', value.composing.textInside(value.text));
     } else {
-      if (!_composing && value.text.isNotEmpty) _send('start', '');
-      if (_composing || value.text.isNotEmpty) _send('end', value.text);
-      _composing = false;
+      if (_composing || value.text.isNotEmpty) _commit(value.text);
       _value = TextEditingValue.empty;
       _connection?.setEditingState(_value);
     }
