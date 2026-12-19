@@ -67,6 +67,10 @@ class _BrowserPageState extends State<BrowserPage> {
   bool _switching = false;
   final _addresses = <int, String>{};
   final _titles = <int, String>{};
+  final _icons = <int, Uint8List>{};
+  final _drafts = <int, String>{};
+  final _zooms = <int, int>{};
+  String? _statusText;
   final _tabScroll = ScrollController();
   int? _switchTarget;
 
@@ -81,6 +85,17 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     final host = Uri.tryParse(address)?.host ?? '';
     return host.isEmpty ? 'New tab' : host.replaceFirst(RegExp(r'^www\.'), '');
+  }
+
+  void _handleIcon(Uint8List? icon) {
+    final id = _switchTarget ?? _currentTab;
+    setState(() {
+      if (icon == null) {
+        _icons.remove(id);
+      } else {
+        _icons[id] = icon;
+      }
+    });
   }
 
   void _handleTitle(String? title) {
@@ -172,10 +187,15 @@ class _BrowserPageState extends State<BrowserPage> {
             if (_closedTabs.length > 20) _closedTabs.removeAt(0);
           }
           _titles.remove(old);
+          _icons.remove(old);
+          _drafts.remove(old);
+          _zooms.remove(old);
         }
         _currentTab = id;
+        _statusText = null;
         _surfaceError = null;
-        _addressController.text = _addresses[id] ?? 'about:blank';
+        _addressController.text =
+            _drafts[id] ?? _addresses[id] ?? 'about:blank';
       });
       _revealTab();
       if (reopen && _closedTabs.last != 'about:blank') {
@@ -183,6 +203,8 @@ class _BrowserPageState extends State<BrowserPage> {
       } else if (adding) {
         if (reopen) _closedTabs.removeLast();
         _focusAddressBar();
+      } else {
+        _surfaceController.requestFocus();
       }
     } finally {
       _switchTarget = null;
@@ -202,7 +224,7 @@ class _BrowserPageState extends State<BrowserPage> {
   late String _content = widget.initialUrl ?? FlutterServo.mvpInitialUrl();
   FlutterServoContentType _contentType = FlutterServoContentType.url;
   int _reloadRevision = 0;
-  int _zoomPercent = 100;
+  int get _zoomPercent => _zooms[_currentTab] ?? 100;
   bool _isLoading = false;
   PlatformException? _surfaceError;
   FlutterServoLoadProgress _loadProgress = FlutterServoLoadProgress.complete;
@@ -292,7 +314,7 @@ class _BrowserPageState extends State<BrowserPage> {
       FlutterServoBackend.servo;
 
   void _setZoom(int percent) {
-    setState(() => _zoomPercent = percent.clamp(50, 300));
+    setState(() => _zooms[_currentTab] = percent.clamp(50, 300));
   }
 
   static const _digits = [
@@ -310,6 +332,12 @@ class _BrowserPageState extends State<BrowserPage> {
       SingleActivator(key, control: true, shift: shift, includeRepeats: false);
 
   Map<ShortcutActivator, VoidCallback> get _browserShortcuts => {
+    if (_addressFocusNode.hasFocus)
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        _drafts.remove(_currentTab);
+        _addressController.text = _addresses[_currentTab] ?? 'about:blank';
+        _focusAddressBar();
+      },
     if (Platform.isLinux || Platform.isWindows) ...{
       _ctrl(LogicalKeyboardKey.keyT): () => _selectTab(_nextTab++),
       _ctrl(LogicalKeyboardKey.keyT, shift: true): () {
@@ -437,8 +465,12 @@ class _BrowserPageState extends State<BrowserPage> {
         ? rawInput
         : _resolveAddress(rawInput);
     _addressFocusNode.unfocus();
+    if (_surfaceController.isAttached) _surfaceController.requestFocus();
     setState(() {
       _content = target;
+      _drafts.remove(_currentTab);
+      _addressController.text = target;
+      _statusText = null;
       _titles.remove(_currentTab);
       _addresses[_currentTab] = target;
       _surfaceError = null;
@@ -462,6 +494,9 @@ class _BrowserPageState extends State<BrowserPage> {
 
   void _beginLoading() {
     setState(() {
+      _drafts.remove(_currentTab);
+      _addressController.text = _addresses[_currentTab] ?? 'about:blank';
+      _statusText = null;
       _surfaceError = null;
       _isLoading = true;
       _loadProgress = FlutterServoLoadProgress.started;
@@ -515,10 +550,13 @@ class _BrowserPageState extends State<BrowserPage> {
       final html = await rootBundle.loadString(demo.asset);
       if (!mounted || generation != _demoLoadGeneration) return;
       _addressFocusNode.unfocus();
+      if (_surfaceController.isAttached) _surfaceController.requestFocus();
       setState(() {
         // FlutterServoSurface trims content before sending it to the renderer.
         _demoDocuments[html.trim()] = demo;
         _content = html;
+        _drafts.remove(_currentTab);
+        _statusText = null;
         _contentType = FlutterServoContentType.html;
         _addressController.text = 'demo:${demo.id}';
         _addresses[_currentTab] = _addressController.text;
@@ -556,8 +594,18 @@ class _BrowserPageState extends State<BrowserPage> {
     setState(() {
       if (state.url.isNotEmpty) {
         final address = _displayAddress(state.url);
-        _addresses[_switchTarget ?? _currentTab] = address;
-        if (!_addressFocusNode.hasFocus) _addressController.text = address;
+        final id = _switchTarget ?? _currentTab;
+        if (_addresses[id] != address &&
+            id == _currentTab &&
+            !_addressFocusNode.hasFocus) {
+          _drafts.remove(id);
+        }
+        _addresses[id] = address;
+        if (id == _currentTab &&
+            !_drafts.containsKey(id) &&
+            _addressController.text != address) {
+          _addressController.text = address;
+        }
       }
       _canGoBack = state.canGoBack;
       _canGoForward = state.canGoForward;
@@ -587,6 +635,10 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     setState(() {
       _loadProgress = progress;
+      if (progress == FlutterServoLoadProgress.started) {
+        _statusText = null;
+        _icons.remove(_switchTarget ?? _currentTab);
+      }
       _isLoading =
           progress == FlutterServoLoadProgress.started ||
           progress == FlutterServoLoadProgress.firstFrame;
@@ -619,6 +671,7 @@ class _BrowserPageState extends State<BrowserPage> {
                     current: _currentTab,
                     scroll: _tabScroll,
                     labelFor: _labelFor,
+                    icons: _icons,
                     loading: _isLoading,
                     onSelect: _selectTab,
                     onAdd: () => _selectTab(_nextTab++),
@@ -626,11 +679,12 @@ class _BrowserPageState extends State<BrowserPage> {
                     onMove: (from, to) => setState(() {
                       _tabs.insert(to, _tabs.removeAt(from));
                     }),
-                  )
-                else
-                  _BrowserIdentity(isLoading: _isLoading),
+                  ),
                 _BrowserToolbar(
                   addressController: _addressController,
+                  onEdit: (text) => _drafts[_currentTab] = text,
+                  zoom: _zoomPercent,
+                  onResetZoom: () => _setZoom(100),
                   addressFocusNode: _addressFocusNode,
                   canGoBack: _canGoBack,
                   canGoForward: _canGoForward,
@@ -665,19 +719,16 @@ class _BrowserPageState extends State<BrowserPage> {
                       onLoadProgressChanged: _handleLoadProgress,
                       onNavigationStateChanged: _handleNavigationState,
                       onTitleChanged: _handleTitle,
+                      onFaviconChanged: _handleIcon,
+                      statusText: _statusText,
+                      onStatusTextChanged: (text) =>
+                          setState(() => _statusText = text),
                       onQuickSite: _loadQuickSite,
                       error: _surfaceError,
                       onError: _handleSurfaceError,
                       onRetry: _reload,
                     ),
                   ),
-                ),
-                _BrowserStatus(
-                  isLoading: _isLoading,
-                  viewportMode: _viewportMode,
-                  currentAddress: _addressController.text,
-                  zoomPercent: _zoomPercent,
-                  onResetZoom: _supportsZoom ? () => _setZoom(100) : null,
                 ),
               ],
             ),
@@ -694,6 +745,7 @@ class _TabStrip extends StatelessWidget {
     required this.current,
     required this.scroll,
     required this.labelFor,
+    required this.icons,
     required this.loading,
     required this.onSelect,
     required this.onAdd,
@@ -705,6 +757,7 @@ class _TabStrip extends StatelessWidget {
   final int current;
   final ScrollController scroll;
   final String Function(int) labelFor;
+  final Map<int, Uint8List> icons;
   final bool loading;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
@@ -774,6 +827,13 @@ class _TabStrip extends StatelessWidget {
                                               color: accent,
                                               semanticsLabel: 'Loading page',
                                             ),
+                                          )
+                                        else if (icons[id] case final icon?)
+                                          Image.memory(
+                                            icon,
+                                            width: 16,
+                                            height: 16,
+                                            excludeFromSemantics: true,
                                           )
                                         else
                                           Icon(
@@ -846,63 +906,12 @@ class _TabStrip extends StatelessWidget {
   }
 }
 
-class _BrowserIdentity extends StatelessWidget {
-  const _BrowserIdentity({required this.isLoading});
-
-  final bool isLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF29313A))),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
-          children: [
-            Container(
-              width: 18,
-              height: 18,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE57345),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 9),
-            Text(
-              resolveFlutterServoBackend(FlutterServoBackend.auto) ==
-                      FlutterServoBackend.webview
-                  ? 'WEBVIEW'
-                  : 'SERVO',
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.8,
-              ),
-            ),
-            if (constraints.maxWidth >= 350) ...[
-              const SizedBox(width: 10),
-              const Text(
-                'Browser MVP',
-                style: TextStyle(color: Color(0xFF9BA8B5)),
-              ),
-            ],
-            const Spacer(),
-            _StatePill(
-              label: isLoading ? 'LOADING' : 'READY',
-              active: isLoading,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _BrowserToolbar extends StatelessWidget {
   const _BrowserToolbar({
     required this.addressController,
+    required this.onEdit,
+    required this.zoom,
+    required this.onResetZoom,
     required this.addressFocusNode,
     required this.canGoBack,
     required this.canGoForward,
@@ -922,6 +931,9 @@ class _BrowserToolbar extends StatelessWidget {
   });
 
   final TextEditingController addressController;
+  final ValueChanged<String> onEdit;
+  final int zoom;
+  final VoidCallback onResetZoom;
   final FocusNode addressFocusNode;
   final bool canGoBack;
   final bool canGoForward;
@@ -943,7 +955,7 @@ class _BrowserToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: const BoxDecoration(
         color: Color(0xFF171D24),
         border: Border(bottom: BorderSide(color: Color(0xFF29313A))),
@@ -967,7 +979,7 @@ class _BrowserToolbar extends StatelessWidget {
                 icon: const Icon(Icons.arrow_forward_rounded),
               ),
               IconButton(
-                tooltip: 'Reload',
+                tooltip: isLoading ? 'Loading page' : 'Reload',
                 onPressed: isLoading ? null : () => onReload(),
                 icon: isLoading
                     ? const SizedBox(
@@ -981,16 +993,29 @@ class _BrowserToolbar extends StatelessWidget {
           );
           final address = TextField(
             controller: addressController,
+            onChanged: onEdit,
             focusNode: addressFocusNode,
             onSubmitted: (_) => onSubmit(),
             textInputAction: TextInputAction.go,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
             decoration: InputDecoration(
               isDense: true,
+              suffix: zoom == 100
+                  ? null
+                  : TextButton(
+                      onPressed: onResetZoom,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(44, 26),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text('$zoom%', semanticsLabel: 'Reset page zoom'),
+                    ),
               prefixIcon: const Icon(Icons.travel_explore_outlined, size: 19),
               suffixIcon: IconButton(
                 tooltip: 'Open address',
                 onPressed: onSubmit,
-                icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 19),
               ),
               hintText: 'Search or enter an address',
               filled: true,
@@ -1068,17 +1093,30 @@ class _BrowserToolbar extends StatelessWidget {
           );
 
           if (compact) {
+            final mobile = viewportMode == _ViewportMode.mobile;
             return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(children: [navigation, const Spacer(), bookmarkControls]),
-                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(child: address),
-                    const SizedBox(width: 8),
-                    mode,
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: mobile
+                          ? 'Switch to desktop viewport'
+                          : 'Switch to mobile viewport',
+                      icon: Icon(
+                        mobile
+                            ? Icons.phone_android_outlined
+                            : Icons.desktop_windows_outlined,
+                      ),
+                      onPressed: () => onViewportModeChanged(
+                        mobile ? _ViewportMode.desktop : _ViewportMode.mobile,
+                      ),
+                    ),
                   ],
                 ),
+                Row(children: [navigation, const Spacer(), bookmarkControls]),
               ],
             );
           }
@@ -1112,6 +1150,9 @@ class _BrowserViewport extends StatelessWidget {
     required this.onLoadProgressChanged,
     required this.onNavigationStateChanged,
     required this.onTitleChanged,
+    required this.onFaviconChanged,
+    required this.onStatusTextChanged,
+    required this.statusText,
     required this.onQuickSite,
     required this.error,
     required this.onError,
@@ -1129,6 +1170,9 @@ class _BrowserViewport extends StatelessWidget {
   final ValueChanged<FlutterServoLoadProgress> onLoadProgressChanged;
   final ValueChanged<FlutterServoNavigationState> onNavigationStateChanged;
   final ValueChanged<String?> onTitleChanged;
+  final ValueChanged<Uint8List?> onFaviconChanged;
+  final ValueChanged<String?> onStatusTextChanged;
+  final String? statusText;
   final ValueChanged<String> onQuickSite;
   final PlatformException? error;
   final ValueChanged<PlatformException> onError;
@@ -1148,6 +1192,8 @@ class _BrowserViewport extends StatelessWidget {
             onLoadProgressChanged: onLoadProgressChanged,
             onNavigationStateChanged: onNavigationStateChanged,
             onTitleChanged: onTitleChanged,
+            onFaviconChanged: onFaviconChanged,
+            onStatusTextChanged: onStatusTextChanged,
             onError: onError,
             enableContextMenu: true,
           )
@@ -1161,6 +1207,8 @@ class _BrowserViewport extends StatelessWidget {
             onLoadProgressChanged: onLoadProgressChanged,
             onNavigationStateChanged: onNavigationStateChanged,
             onTitleChanged: onTitleChanged,
+            onFaviconChanged: onFaviconChanged,
+            onStatusTextChanged: onStatusTextChanged,
             onError: onError,
             enableContextMenu: true,
           );
@@ -1226,6 +1274,35 @@ class _BrowserViewport extends StatelessWidget {
                 ),
               ),
             ),
+          if (error == null && statusText?.isNotEmpty == true)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              child: IgnorePointer(
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.75,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF171D24),
+                    borderRadius: BorderRadius.only(
+                      topRight: Radius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    statusText!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
           if (error == null &&
               (loadProgress == FlutterServoLoadProgress.started ||
                   loadProgress == FlutterServoLoadProgress.firstFrame))
@@ -1265,107 +1342,6 @@ class _PageLoadingSurface extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BrowserStatus extends StatelessWidget {
-  const _BrowserStatus({
-    required this.isLoading,
-    required this.viewportMode,
-    required this.currentAddress,
-    required this.zoomPercent,
-    required this.onResetZoom,
-  });
-
-  final bool isLoading;
-  final _ViewportMode viewportMode;
-  final String currentAddress;
-  final int zoomPercent;
-  final VoidCallback? onResetZoom;
-
-  @override
-  Widget build(BuildContext context) {
-    final host = Uri.tryParse(currentAddress)?.host;
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        color: Color(0xFF171D24),
-        border: Border(top: BorderSide(color: Color(0xFF29313A))),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isLoading ? Icons.sync : Icons.language,
-            size: 14,
-            color: isLoading
-                ? const Color(0xFFE9B44C)
-                : const Color(0xFF77C6A2),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              isLoading
-                  ? 'Loading page'
-                  : (host?.isNotEmpty ?? false)
-                  ? host!
-                  : 'Local document',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF9BA8B5)),
-            ),
-          ),
-          if (onResetZoom != null)
-            TextButton(
-              onPressed: onResetZoom,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(48, 26),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text('$zoomPercent%', semanticsLabel: 'Reset page zoom'),
-            ),
-          Text(
-            viewportMode == _ViewportMode.mobile ? '390px MOBILE' : 'DESKTOP',
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1,
-              color: Color(0xFF9BA8B5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatePill extends StatelessWidget {
-  const _StatePill({required this.label, required this.active});
-
-  final String label;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: active ? const Color(0xFF473A28) : const Color(0xFF202A33),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.1,
-            color: active ? const Color(0xFFEFD094) : const Color(0xFFB5C1CB),
           ),
         ),
       ),

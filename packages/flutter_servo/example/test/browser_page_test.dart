@@ -87,16 +87,30 @@ void main() {
           );
         }
 
+        await ctrl(LogicalKeyboardKey.equal);
+        expect(find.text('110%'), findsOneWidget);
         await ctrl(LogicalKeyboardKey.keyT);
+        expect(find.text('110%'), findsNothing);
         selected(1);
         expect(
           tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
           isTrue,
         );
+        await tester.enterText(find.byType(TextField), 'unfinished');
         await ctrl(LogicalKeyboardKey.tab);
         selected(0);
+        expect(
+          calls.lastWhere((c) => c.method.endsWith('WebView')).method,
+          'focusWebView',
+        );
+        expect(find.text('110%'), findsOneWidget);
         await ctrl(LogicalKeyboardKey.tab, shift: true);
         selected(1);
+        expect(find.text('unfinished'), findsOneWidget);
+        await ctrl(LogicalKeyboardKey.keyL);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.text('about:blank'), findsOneWidget);
         await ctrl(LogicalKeyboardKey.pageUp, shift: true);
         selected(1);
         await ctrl(LogicalKeyboardKey.digit9);
@@ -426,7 +440,7 @@ void main() {
     await tester.pump();
 
     expect(calls.where((call) => call.method == 'reload'), hasLength(1));
-    expect(find.text('Loading page'), findsOneWidget);
+    expect(find.byTooltip('Loading page'), findsOneWidget);
   });
 
   for (final shortcut in [
@@ -488,6 +502,15 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('READY'), findsNothing);
+        expect(find.text('Browser MVP'), findsNothing);
+        expect(
+          tester.getCenter(find.byType(TextField)).dy,
+          lessThan(tester.getCenter(find.byTooltip('Back')).dy),
+        );
+        await tester.tap(find.byTooltip('Switch to mobile viewport'));
+        await tester.pump();
+        expect(find.byTooltip('Switch to desktop viewport'), findsOneWidget);
         expect(find.byKey(const ValueKey('bookmark-toggle')), findsOneWidget);
       },
     );
