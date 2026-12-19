@@ -119,6 +119,8 @@ class FlutterServoSurface extends StatefulWidget {
        onWheelZoom = config.onWheelZoom,
        onError = config.onError,
        onTitleChanged = config.onTitleChanged,
+       onFaviconChanged = config.onFaviconChanged,
+       onStatusTextChanged = config.onStatusTextChanged,
        onPopupBlocked = config.onPopupBlocked,
        onDownloadRequested = config.onDownloadRequested,
        allowGeolocation = config.allowGeolocation,
@@ -145,6 +147,8 @@ class FlutterServoSurface extends StatefulWidget {
     this.onWheelZoom,
     this.onError,
     this.onTitleChanged,
+    this.onFaviconChanged,
+    this.onStatusTextChanged,
     this.onPopupBlocked,
     this.onDownloadRequested,
     this.allowGeolocation,
@@ -173,6 +177,8 @@ class FlutterServoSurface extends StatefulWidget {
     this.onWheelZoom,
     this.onError,
     this.onTitleChanged,
+    this.onFaviconChanged,
+    this.onStatusTextChanged,
     this.onPopupBlocked,
     this.onDownloadRequested,
     this.allowGeolocation,
@@ -212,6 +218,12 @@ class FlutterServoSurface extends StatefulWidget {
   final ValueChanged<int>? onWheelZoom;
   final ValueChanged<PlatformException>? onError;
   final ValueChanged<String?>? onTitleChanged;
+
+  /// Desktop Servo page icon as PNG bytes, or null to clear it.
+  final ValueChanged<Uint8List?>? onFaviconChanged;
+
+  /// Desktop Servo status text, such as the hovered link destination.
+  final ValueChanged<String?>? onStatusTextChanged;
 
   /// Desktop notification, not an authorization prompt. Servo does not supply
   /// the requested URL. Repeated requests may produce one notification.
@@ -637,6 +649,11 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
         unawaited(_showPageMenu(event));
       case 'title':
         widget.onTitleChanged?.call(event['title'] as String?);
+      case 'favicon':
+        final png = event['png'] as String?;
+        widget.onFaviconChanged?.call(png == null ? null : base64Decode(png));
+      case 'statusText':
+        widget.onStatusTextChanged?.call(event['text'] as String?);
       case 'popupBlocked':
         widget.onPopupBlocked?.call();
       case 'redirectBlocked':

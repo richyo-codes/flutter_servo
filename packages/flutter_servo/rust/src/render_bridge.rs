@@ -76,6 +76,8 @@ struct SessionDelegate {
     host_navigation_policy: Cell<bool>,
     allowed_origins: Option<Rc<Vec<url::Origin>>>,
     cursor_update: Cell<Option<servo::Cursor>>,
+    favicon_dirty: Cell<bool>,
+    status_dirty: Cell<bool>,
     document_ready: Cell<bool>,
     frame_ready: Cell<bool>,
     load_status: Cell<LoadStatus>,
@@ -92,6 +94,8 @@ impl Default for SessionDelegate {
             allowed_origins: None,
             host_navigation_policy: Cell::new(false),
             cursor_update: Cell::new(Some(servo::Cursor::Default)),
+            favicon_dirty: Cell::new(true),
+            status_dirty: Cell::new(true),
             document_ready: Cell::new(false),
             frame_ready: Cell::new(false),
             load_status: Cell::new(LoadStatus::Started),
@@ -127,6 +131,14 @@ impl SessionDelegate {
 }
 
 impl WebViewDelegate for SessionDelegate {
+    fn notify_favicon_changed(&self, _: WebView) {
+        self.favicon_dirty.set(true);
+    }
+
+    fn notify_status_text_changed(&self, _: WebView, _: Option<String>) {
+        self.status_dirty.set(true);
+    }
+
     fn load_web_resource(&self, _webview: WebView, load: servo::WebResourceLoad) {
         if load.request().is_for_main_frame
             && std::env::var("FLUTTER_SERVO_TRACE_STARTUP").as_deref() == Ok("1")
@@ -432,6 +444,8 @@ impl ServoRenderSession {
             self.parked.insert(self.active_tab, previous);
         }
         self.active_tab = id;
+        self.delegate.favicon_dirty.set(true);
+        self.delegate.status_dirty.set(true);
         *self.keyboard.get_mut() = Default::default();
         if let Some(view) = &self.webview {
             view.show();

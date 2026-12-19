@@ -228,6 +228,39 @@ void main() {
     },
   );
 
+  testServoWidgets('forwards and clears desktop page metadata', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async =>
+          call.method == 'createTexture' || call.method == 'resizeTexture'
+          ? 1
+          : null,
+    );
+    final icons = <Uint8List?>[];
+    final statuses = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FlutterServoSurface.html(
+          content: '<p>Test</p>',
+          fallback: const SizedBox(),
+          onFaviconChanged: icons.add,
+          onStatusTextChanged: statuses.add,
+        ),
+      ),
+    );
+    await tester.pump();
+    await sendControl({'type': 'favicon', 'png': 'AQID'});
+    await sendControl({'type': 'statusText', 'text': 'https://example.org/'});
+    await sendControl({'type': 'favicon', 'png': null});
+    await sendControl({'type': 'statusText', 'text': null});
+    expect(icons, [
+      [1, 2, 3],
+      null,
+    ]);
+    expect(statuses, ['https://example.org/', null]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testServoWidgets('controller routes commands only to its desktop surface', (
     tester,
   ) async {
