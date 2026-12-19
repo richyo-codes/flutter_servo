@@ -33,6 +33,9 @@ jobs:
           flutter pub get
           cd example
           flutter pub get
+      - name: Check Dart package formatting
+        working-directory: packages/flutter_servo
+        run: dart format --output=none --set-exit-if-changed lib hook
       - name: Analyze Flutter package and example
         working-directory: packages/flutter_servo
         run: flutter analyze --no-pub

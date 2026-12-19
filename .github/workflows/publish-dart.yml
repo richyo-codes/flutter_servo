@@ -38,6 +38,8 @@ jobs:
           channel: stable
       - uses: dart-lang/setup-dart@v1
       - run: flutter pub get
+      - name: Check Dart package formatting
+        run: dart format --output=none --set-exit-if-changed lib hook
       # The generated bridge requires an exact runtime version. Pub's
       # dry-run treats exact dependency pins as warnings.
       - run: flutter pub publish --force
