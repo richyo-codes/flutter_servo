@@ -465,6 +465,27 @@ unsafe fn control_response(session: *mut c_void, response: *const c_char) -> boo
         return false;
     };
     match value["type"].as_str() {
+        Some("confirmUnload") => {
+            let Some(enabled) = value["enabled"].as_bool() else {
+                return false;
+            };
+            session.delegate.confirm_unload.set(enabled);
+            if !enabled {
+                session.delegate.controls.borrow_mut().cancel_unload();
+            }
+            true
+        }
+        Some("beforeUnload") => {
+            let Some(id) = value["id"].as_u64() else {
+                return false;
+            };
+            let leave = value["leave"].as_bool() == Some(true);
+            session
+                .delegate
+                .controls
+                .borrow_mut()
+                .decide_unload(id, leave)
+        }
         Some("closeBackgroundTab") => value["id"]
             .as_u64()
             .is_some_and(|id| session.parked.remove(&id).is_some()),

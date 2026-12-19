@@ -130,6 +130,7 @@ class FlutterServoSurface extends StatefulWidget {
        enableInputPlumbing = config.enableInputPlumbing,
        enableContextMenu = config.enableContextMenu,
        enableJavaScriptDialogs = config.enableJavaScriptDialogs,
+       enableBeforeUnload = config.enableBeforeUnload,
        onLoadStateChanged = config.onLoadStateChanged,
        onLoadProgressChanged = config.onLoadProgressChanged,
        onLoadPercentChanged = config.onLoadPercentChanged,
@@ -158,6 +159,7 @@ class FlutterServoSurface extends StatefulWidget {
     this.enableInputPlumbing = true,
     this.enableContextMenu = false,
     this.enableJavaScriptDialogs = false,
+    this.enableBeforeUnload = false,
     this.onLoadStateChanged,
     this.onLoadProgressChanged,
     this.onLoadPercentChanged,
@@ -188,6 +190,7 @@ class FlutterServoSurface extends StatefulWidget {
     this.enableInputPlumbing = true,
     this.enableContextMenu = false,
     this.enableJavaScriptDialogs = false,
+    this.enableBeforeUnload = false,
     this.onLoadStateChanged,
     this.onLoadProgressChanged,
     this.onLoadPercentChanged,
@@ -223,6 +226,10 @@ class FlutterServoSurface extends StatefulWidget {
   /// Allow desktop Servo pages to request alert, confirm, and prompt modals.
   /// Enable only for trusted content. Does not enable popup windows.
   final bool enableJavaScriptDialogs;
+
+  /// Show a leave-page confirmation when desktop Servo requests one.
+  /// Does not intercept host loads, tab closure, or application shutdown.
+  final bool enableBeforeUnload;
   final ValueChanged<bool>? onLoadStateChanged;
   final ValueChanged<FlutterServoLoadProgress>? onLoadProgressChanged;
 
@@ -627,6 +634,7 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   }
 
   void _clearTransient() {
+    _dismissUnload();
     _setTip(null);
     final route = _selectRoute;
     _selectId = null;
@@ -678,6 +686,10 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
 
   void _handleControl(Map<String, dynamic> event) {
     switch (event['type']) {
+      case 'beforeUnload':
+        unawaited(_beforeUnload(event['id'] as int));
+      case 'hideBeforeUnload':
+        if (_unloadId == event['id']) _dismissUnload();
       case 'tooltip':
         if (_hover != null && !_loadFailed && widget.enableInputPlumbing) {
           _setTip(event['text'] as String?);
@@ -797,6 +809,83 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
           size: box.size,
           transform: box.getTransformTo(null),
         );
+    }
+  }
+
+  int? _unloadId;
+  DialogRoute<bool>? _unloadRoute;
+
+  Future<void> _sendUnloadControl(Map<String, Object?> response) async {
+    try {
+      await _respondToControl(response);
+    } on PlatformException {
+      // The native session may already have been torn down.
+    } on MissingPluginException {
+      // Older backends do not implement the control channel.
+    }
+  }
+
+  Future<void> _configureUnload(bool enabled) =>
+      _sendUnloadControl({'type': 'confirmUnload', 'enabled': enabled});
+
+  void _dismissUnload() {
+    final route = _unloadRoute;
+    _unloadRoute = null;
+    _unloadId = null;
+    if (route != null) {
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  Future<void> _beforeUnload(int id) async {
+    var leave = false;
+    try {
+      final navigator = Navigator.maybeOf(context);
+      if (!widget.enableBeforeUnload ||
+          _loadFailed ||
+          navigator == null ||
+          _unloadRoute != null) {
+        return;
+      }
+      final route = DialogRoute<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Leave this page?'),
+          content: const Text('Changes you made may not be saved.'),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Stay'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Leave'),
+            ),
+          ],
+        ),
+      );
+      _unloadId = id;
+      _unloadRoute = route;
+      final timer = Timer(const Duration(seconds: 30), () {
+        if (_unloadId == id) _dismissUnload();
+      });
+      try {
+        final decision = await navigator.push(route);
+        leave = decision == true && mounted && _unloadId == id;
+      } finally {
+        timer.cancel();
+        if (_unloadId == id) _dismissUnload();
+      }
+    } finally {
+      // Servo waits synchronously for a decision, including on cancellation.
+      await _sendUnloadControl({
+        'type': 'beforeUnload',
+        'id': id,
+        'leave': leave,
+      });
     }
   }
 
@@ -1016,6 +1105,7 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
     _pendingWheelPosition = null;
     _loadStateListeners.remove(this);
     if (_loadStateListeners.isEmpty) {
+      if (widget.enableBeforeUnload) unawaited(_configureUnload(false));
       if (_accessibilityEnabled) {
         unawaited(
           _respondToControl({'type': 'accessibilityEnabled', 'enabled': false})
@@ -1160,6 +1250,12 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   void didUpdateWidget(covariant FlutterServoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pageZoom != widget.pageZoom) _scheduleTextureSync();
+    if (oldWidget.enableBeforeUnload != widget.enableBeforeUnload) {
+      if (!widget.enableBeforeUnload) _dismissUnload();
+      if (_textureId != null) {
+        unawaited(_configureUnload(widget.enableBeforeUnload));
+      }
+    }
     if (oldWidget.enableInputPlumbing && !widget.enableInputPlumbing) {
       _clearTransient();
       _textInput.close();
@@ -1348,6 +1444,9 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
                 code: 'unsupported-navigation-policy',
                 message: 'Native policy unavailable.',
               );
+            }
+            if (mounted && widget.enableBeforeUnload) {
+              await _configureUnload(true);
             }
             loaded = true;
           } catch (_) {

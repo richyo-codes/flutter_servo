@@ -8,6 +8,7 @@ use servo::{ContextMenu, ContextMenuItem, EmbedderControl, EmbedderControlId};
 
 #[derive(Default)]
 pub(crate) struct Controls {
+    unload: Option<(u64, servo::AllowOrDenyRequest)>,
     navigation: Option<PendingNavigation>,
     events: VecDeque<Value>,
     menu: Option<(u64, ContextMenu)>,
@@ -35,6 +36,43 @@ impl Drop for PendingNavigation {
 }
 
 impl Controls {
+    pub fn request_unload(&mut self, request: servo::AllowOrDenyRequest) {
+        if self.unload.is_some() {
+            request.deny();
+            return;
+        }
+        let id = NEXT_CONTROL_ID.fetch_add(1, Ordering::Relaxed);
+        self.unload = Some((id, request));
+        self.events
+            .push_back(json!({"type":"beforeUnload","id":id}));
+    }
+
+    pub fn decide_unload(&mut self, id: u64, leave: bool) -> bool {
+        if !self
+            .unload
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == id)
+        {
+            return false;
+        }
+        let (_, request) = self.unload.take().unwrap();
+        if leave {
+            request.allow();
+        } else {
+            request.deny();
+        }
+        true
+    }
+
+    pub fn cancel_unload(&mut self) {
+        if let Some((id, request)) = self.unload.take() {
+            request.deny();
+            self.events.retain(|e| e["type"] != "beforeUnload");
+            self.events
+                .push_back(json!({"type":"hideBeforeUnload","id":id}));
+        }
+    }
+
     pub fn redirect_blocked(&mut self) {
         if !self
             .events
@@ -254,6 +292,7 @@ impl Controls {
         self.navigation.take();
         self.picker.take();
         self.events.clear();
+        self.cancel_unload();
         self.cancel_transient();
         self.cancel_dialog();
         self.dismiss_menu();

@@ -229,6 +229,27 @@ Per-navigation host decisions, popup and external-launch policy, ephemeral
 sessions, permission prompts, file pickers, and downloads are not yet exposed
 as a complete host-controlled API. Do not assume that a missing callback is a
 security boundary.
+## Leave-page confirmation
+
+Set `enableBeforeUnload: true` on a desktop `FlutterServoSurface` to show a
+Flutter confirmation when Servo reports a page's `beforeunload` request.
+The example browser opts in. The library default is off, independently of
+`enableJavaScriptDialogs`. Only **Leave** approves the request. **Stay**,
+dismissal, switching tabs during a prompt, and a 30-second dialog timeout
+cancel it. The dialog uses fixed text, not a message supplied by the site.
+
+This is not a guard for host actions. With Servo 0.9 (`8640f087`), after a
+user edit, a handler that calls `event.preventDefault()` prompted when the
+page assigned `location.href`, but not when the host called `WebView.load()`.
+Address-bar loads, tab closure, and application shutdown must not rely on
+this callback to protect unsaved work. The native `--before-unload` probe
+tests page-driven navigation, cancellation, and stale responses.
+
+Desktop HTTP and proxy authentication challenges are not presented. Servo
+0.9 also does not expose a download response stream to this embedder. An
+HTML file picker grants access to selected inputs, not permission to save
+downloads.
+
 ## Desktop form controls
 
 With input enabled, Linux and Windows render HTML select menus inside Flutter.

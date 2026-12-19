@@ -1484,6 +1484,7 @@ class _BrowserViewport extends StatelessWidget {
             onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
+            enableBeforeUnload: true,
           )
         : FlutterServoSurface.url(
             controller: controller,
@@ -1501,6 +1502,7 @@ class _BrowserViewport extends StatelessWidget {
             onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
+            enableBeforeUnload: true,
           );
 
     return DecoratedBox(
