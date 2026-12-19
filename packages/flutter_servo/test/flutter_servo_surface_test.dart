@@ -228,6 +228,95 @@ void main() {
     },
   );
 
+  testServoWidgets('shows hover help and resolves HTML option IDs', (
+    tester,
+  ) async {
+    final replies = <dynamic>[];
+    var blurred = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'blurWebView') blurred = true;
+      if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+        return 1;
+      }
+      if (call.method == 'respondToControl') {
+        final reply = jsonDecode(call.arguments as String);
+        if (reply['type'] == 'select') replies.add(reply['selected']);
+        return true;
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FlutterServoSurface.html(
+          content: '<select></select>',
+          fallback: SizedBox(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(110, 200));
+    await sendControl({'type': 'tooltip', 'text': 'Hover help'});
+    await tester.pump();
+    expect(find.text('Hover help'), findsOneWidget);
+    await sendControl({'type': 'tooltip', 'text': null});
+    await tester.pump();
+    expect(find.text('Hover help'), findsNothing);
+    Future<void> open(int id, {bool multiple = false}) async {
+      await sendControl({
+        'type': 'select',
+        'id': id,
+        'x': 10,
+        'y': 20,
+        'width': 120,
+        'height': 30,
+        'multiple': multiple,
+        'selected': [0],
+        'items': [
+          {'label': 'Paper', 'index': 0},
+          {'label': 'Colors'},
+          {'label': 'Red', 'index': 1, 'disabled': true},
+          {'label': 'Blue', 'index': 2},
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await tester.tap(find.byType(FlutterServoSurface));
+    await tester.pump();
+    blurred = false;
+    await open(11);
+    expect(blurred, isFalse);
+    expect(find.text('Colors'), findsOneWidget);
+    await tester.tap(find.text('Red'));
+    await tester.pump();
+    expect(replies, isEmpty);
+    await tester.tap(find.text('Blue'));
+    await tester.pump();
+    expect(replies, [
+      [2],
+    ]);
+    await open(12, multiple: true);
+    await tester.tap(find.text('Blue'));
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(replies.last, [0, 2]);
+    await open(13);
+    await sendControl({'type': 'hideSelect', 'id': 13});
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Blue'), findsNothing);
+    expect(replies, hasLength(2));
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testServoWidgets('forwards and clears desktop page metadata', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
