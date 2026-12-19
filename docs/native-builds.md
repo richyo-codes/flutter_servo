@@ -8,7 +8,7 @@ v0.9.0 lets the origin lookup return `None` when a child navigation outlives
 the active parent pipeline instead of asserting at `windowproxy.rs:1029`.
 Revisit this workaround when [Servo #49411](https://github.com/servo/servo/issues/49411)
 is resolved. This is distinct from the
-[Location ancestor origins panic](servo-ancestor-origins-panic.md).
+[historical Windows ancestor origins panic](investigations/servo-ancestor-origins-panic.md).
 
 Surfman 0.14.0 uses the public [Surfman fork](https://github.com/richyo-codes/surfman)
 at commit `0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb` from
@@ -104,4 +104,5 @@ The script uses the repository-root `flutter_rust_bridge.yaml`. If working
 from `packages/flutter_servo/` (including in a standalone package checkout),
 run `flutter_rust_bridge_codegen generate` there instead. The package-local
 configuration targets the same bindings with paths relative to the package.
-Run only one of these entry points.
+Run only one of these entry points. Then rebuild and restart the app.
+See [Rust bridge troubleshooting](rust-bridge-sync.md) for stale bindings.

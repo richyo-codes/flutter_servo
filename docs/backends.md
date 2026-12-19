@@ -10,6 +10,17 @@ Desktop remains the Servo target. The default `auto` policy uses Servo on Linux
 and Windows, and `webview_flutter` on Android/iOS. macOS and Flutter web currently
 report `unsupported-backend`; there is no silent engine substitution there.
 
+| Capability | Linux and Windows | Android and iOS |
+| --- | --- | --- |
+| Default engine | Servo | Android WebView or WKWebView |
+| Native build | Rust source or matching precompiled library | No Rust build |
+| Mounted surfaces | One per Flutter engine | Multiple with separate controllers |
+| Live tabs on one surface | `selectTab` in 0.3.0 | Use separate WebViews |
+| Page zoom and proxy overrides | Supported | Not exposed by this package |
+| Page menus | Opt in with `enableContextMenu` | System menus |
+
+## Choose a backend
+
 ```dart
 await FlutterServo.init(); // Choose the platform default.
 ```
@@ -36,8 +47,13 @@ or iOS. An explicit unsupported choice reports an error and displays the
 fallback rather than selecting another engine.
 Select your backend before mounting a surface. Use
 `resolveFlutterServoBackend(...)` and its capability getters to decide which
-settings to display. The static navigation API currently supports one active
-surface; a second mobile surface is rejected rather than stealing its controls.
+settings to display.
+
+The static navigation API controls one active surface. To mount multiple
+mobile WebViews, give each its own `FlutterServoController` and navigate
+through those controllers. On desktop, switching tabs keeps pages alive
+but displays only one at a time. Use a matching 0.3.0 native library for
+[desktop tabs](../packages/flutter_servo/example/README.md#desktop-tabs).
 
 ## Common behavior
 
