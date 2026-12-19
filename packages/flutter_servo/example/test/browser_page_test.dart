@@ -16,6 +16,21 @@ void main() {
 
   const channel = MethodChannel('flutter_servo');
 
+  test('file filters accept GPS and camera extensions, not picker syntax', () {
+    expect(uploadExtensions(['fit', 'GPX', 'jpg', 'JPG']), [
+      'fit',
+      'FIT',
+      'gpx',
+      'GPX',
+      'jpg',
+      'JPG',
+    ]);
+    expect(uploadExtensions([]), isNull);
+    expect(uploadExtensions(['gpx', '*.*']), isNull);
+    expect(uploadExtensions(['jpg;*.png']), isNull);
+    expect(uploadExtensions(['image/*']), isNull);
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -99,6 +114,12 @@ void main() {
         });
     await tester.pumpWidget(const ServoBrowserApp(initialUrl: url));
     await tester.pump();
+    expect(
+      tester
+          .widget<FlutterServoSurface>(find.byType(FlutterServoSurface))
+          .onPickUploadFiles,
+      isNotNull,
+    );
 
     final navigation = calls.singleWhere((call) => call.method == 'setUrl');
     expect((navigation.arguments as List).first, url);
@@ -371,6 +392,12 @@ void main() {
       final htmlCalls = calls.where((call) => call.method == 'setHtml');
       expect(find.byTooltip('Close sidebar'), findsNothing);
       expect(htmlCalls, isNotEmpty);
+      expect(
+        tester
+            .widget<FlutterServoSurface>(find.byType(FlutterServoSurface))
+            .onPickUploadFiles,
+        isNotNull,
+      );
       expect(
         (htmlCalls.last.arguments as List).first,
         contains('<title>Servo demo: ${demo.id}</title>'),
