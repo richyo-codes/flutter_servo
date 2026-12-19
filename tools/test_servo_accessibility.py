@@ -53,7 +53,7 @@ def main(library_path):
     def send(**event):
         return respond(session, json.dumps(event).encode())
 
-    def click_painted_control(rgb, description):
+    def click_painted_control(rgb, description, *, click=True):
         # Accessibility updates can precede the compositor's new scene. Click
         # once, only after this fixture (not its predecessor) paints the target.
         x, y = 400, 40
@@ -64,6 +64,8 @@ def main(library_path):
             if render(session, 480, 300, pixels, len(pixels)):
                 last = pixels[offset:offset + 3]
                 if last == rgb:
+                    if not click:
+                        return
                     assert button(session, x, y, 0, True)
                     assert button(session, x, y, 0, False)
                     return
@@ -221,6 +223,40 @@ def main(library_path):
                 assert not send(type="scriptDialog", id=event["id"], accept=True)
                 wait_for(lambda e: True if e["title"] == expected else None, kind, "title")
             print("Servo JavaScript alert, confirm, and prompt replies passed")
+        if "--form-controls" in sys.argv:
+            move = bind("session_notify_mouse_move", boolean, pointer,
+                        ctypes.c_int32, ctypes.c_int32)
+            assert load(session, b"""
+              <title>Forms</title>
+              <img alt="Hover help" style="position:fixed;inset:0;width:100%;height:100%;background:#123456">
+              <select style="position:fixed;left:10px;top:10px;width:220px;height:60px"
+                      onchange="document.title=this.value">
+                <option>Paper</option>
+                <optgroup label="Colors"><option disabled>Red</option><option>Blue</option></optgroup>
+              </select>
+            """)
+            click_painted_control(bytes.fromhex("123456"), "tooltip target", click=False)
+            assert move(session, 380, 80)
+            wait_for(lambda e: e if e.get("text") == "Hover help" else None, "tooltip", "tooltip")
+            assert move(session, 30, 35)
+            wait_for(lambda e: e if e.get("text") is None else None, "tooltip dismissal", "tooltip")
+            assert bind("session_focus_webview", boolean, pointer)(session)
+            # Servo 0.9 hides the first picker if mousedown changes focus (#50239).
+            for _ in range(2):
+                assert button(session, 30, 35, 0, True)
+                assert button(session, 30, 35, 0, False)
+                select = wait_for(lambda e: e if e["type"] in ("select", "hideSelect") else None,
+                                  "grouped select", None)
+                if select["type"] == "select":
+                    break
+            assert select["type"] == "select", select
+            assert select["selected"] == [0] and select["items"][1]["label"] == "Colors"
+            assert select["items"][2]["disabled"]
+            assert not send(type="select", id=select["id"], selected=[1])
+            assert send(type="select", id=select["id"], selected=[2])
+            assert not send(type="select", id=select["id"], selected=[0])
+            wait_for(lambda e: e if e["title"] == "Blue" else None, "select change", "title")
+            print("Servo tooltip and grouped select passed")
         if "--file-picker" not in sys.argv[2:]:
             return
         assert send(type="accessibilityEnabled", enabled=True)
