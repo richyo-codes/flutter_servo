@@ -1001,7 +1001,8 @@ void flutter_servo_plugin_register_with_registrar(FlPluginRegistrar* registrar) 
       g_object_ref(fl_plugin_registrar_get_texture_registrar(registrar)));
 #if GTK_MAJOR_VERSION == 3
   if (g_strcmp0(g_getenv("FLUTTER_SERVO_FRAME_CLOCK"), "1") == 0) {
-    if (FlView* view = fl_plugin_registrar_get_view_by_id(registrar, 0)) {
+    // Only the implicit view is needed. Stable SDKs lack get_view_by_id.
+    if (FlView* view = fl_plugin_registrar_get_view(registrar)) {
       plugin->frame_widget = GTK_WIDGET(view);
       g_object_add_weak_pointer(G_OBJECT(view),
                                 reinterpret_cast<gpointer*>(&plugin->frame_widget));
