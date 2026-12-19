@@ -122,6 +122,12 @@ def main(library_path):
             wait_for(lambda e: True if e.get("title") == "focus-2" else None,
                      "restored keyboard focus", "title")
             print("Servo tab focus restoration passed")
+            assert not send(type="closeBackgroundTab", id=0)
+            assert select(session, 2, False)
+            assert send(type="closeBackgroundTab", id=0)
+            assert not send(type="closeBackgroundTab", id=0)
+            assert not send(type="closeBackgroundTab", id=2)
+            print("Servo background tab close passed")
             return
         assert send(type="accessibilityEnabled", enabled=True)
         assert load(session, b"""

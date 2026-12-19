@@ -84,6 +84,22 @@ class FlutterServoController {
 
   Future<bool> goForward() => _attached._navigate('goForward');
 
+  /// Close an inactive desktop tab without changing the active WebView.
+  /// Returns false for an active or unknown ID, or an unsupported renderer.
+  Future<bool> closeBackgroundTab(int id) async {
+    if (id < 0) throw RangeError.value(id);
+    final surface = _attached;
+    if (_BackendSurfaceState._nativeOwner != surface ||
+        surface._nativeKey.currentState?._textureId == null) {
+      return false;
+    }
+    return await _FlutterServoSurfaceState._channel.invokeMethod<bool>(
+          'respondToControl',
+          jsonEncode({'type': 'closeBackgroundTab', 'id': id}),
+        ) ??
+        false;
+  }
+
   Future<bool> reload() => _attached._navigate('reload');
 
   /// Request removal of cookies across the backend's cookie store, not just
