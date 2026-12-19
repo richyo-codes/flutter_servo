@@ -65,12 +65,14 @@ The gaps measure time between completions, not vsync misses or input latency.
 Flutter can skip intermediate textures. Neither the callbacks nor the trace
 prove a frame was presented to the screen.
 
-For a GTK3 comparison, prefix either command with
-`FLUTTER_SERVO_FRAME_CLOCK=1`. This experimental mode schedules animation
-updates on the implicit Flutter view's GTK frame clock. A timeout keeps Servo
-running if ticks stop. Check the callback count: zero means the measured
-interval did not use GTK ticks. The default remains timer-based for animation;
-non-animating pages still respond to Servo wakeups.
+GTK3 schedules animations on the Flutter view's frame clock by default.
+If the view is unavailable or unmapped, the plugin uses a 16 ms timer.
+A 100 ms timeout keeps Servo running if GTK stops sending ticks. Non-animating
+pages still respond to Servo wakeups.
+
+To compare against the fixed 16 ms timer, prefix either command with
+`FLUTTER_SERVO_FRAME_CLOCK=0`. Check the callback count: zero means the
+measured interval did not use GTK ticks.
 
 Run once on the local desktop and once over RDP if possible. The Servo
 graphics log identifies the renderer; compare initialization and texture

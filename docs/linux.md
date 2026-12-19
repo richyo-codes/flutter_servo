@@ -22,6 +22,11 @@ flutter build linux --release
 
 The release bundle is in `build/linux/x64/release/bundle` under the example.
 
+The GTK3 plugin uses the Flutter view's frame clock for Servo animations in
+all host apps, not just the example. Launch the app with
+`FLUTTER_SERVO_FRAME_CLOCK=0` to use the fixed 16 ms timer for the entire
+process. See [GTK3 scrolling](startup-benchmark.md#gtk3-scrolling) to compare modes.
+
 ## GTK4
 
 For a local debug engine build, run from the repository root:
