@@ -2,9 +2,9 @@
 
 The package and example require Flutter 3.47 or newer and Dart 3.13 or newer
 (below Dart 4). These declarations match the current resolved WebView platform
-implementations. Android's minimum is explicitly API 24; this dependency update
-does not raise it. A future iOS runner should use at least iOS 15 for the current
-Flutter toolchain; no iOS runner is included or build-verified here.
+implementations. The example's minimum Android SDK is API 24. A future iOS
+runner should use at least iOS 15 for the current Flutter toolchain; no iOS
+runner is included or build-verified here.
 
 Desktop remains the Servo target. The default `auto` policy uses Servo on Linux
 and Windows, and `webview_flutter` on Android/iOS. macOS and Flutter web currently
@@ -86,6 +86,13 @@ flatpak run --unshare=network ca.richyoung.flutter_servo_browser
 a fake WebView platform, including navigation, failure, and disposal. Desktop
 tests explicitly target Linux. These tests do not validate OS rendering or IME.
 
+### Android example
+
+The example pins Gradle 9.5.0, Android Gradle Plugin 9.3.1, and Kotlin 2.4.20.
+These are the example's build settings, not requirements imposed on host apps.
+The app targets Java 17 bytecode. Use `flutter doctor -v` to check which JDK
+and Android SDK Flutter is using.
+
 Run `./tools/test_android.sh` from the repository root to validate the responsive
 browser UI and build an Android debug APK. The output is
 `packages/flutter_servo/example/build/app/outputs/flutter-apk/app-debug.apk`.
@@ -96,3 +103,31 @@ reload, video, background/resume, and closing during navigation. Android require
 Internet permission (already present in the example). HTTPS is the default;
 cleartext and TLS policies are not relaxed by this package. An iOS host app must
 provide its own runner and meet the deployment requirements of webview_flutter.
+
+### Android rendering diagnostics
+
+If the WebView goes blank or flickers and the log says `Using HCPP platform
+view rendering strategy`, compare Flutter's Hybrid Composition++ (HCPP) path
+with the alternative composition path. Both use the Android system WebView,
+not Servo. A successful APK build does not test on-device composition.
+
+From `packages/flutter_servo/example`, use the same phone and bundled demo
+for both runs. Stop each run with `q` before starting the next. On Flutter
+SDKs that expose the HCPP flag, run:
+
+```bash
+flutter devices
+flutter run -d DEVICE_ID --enable-impeller --enable-hcpp
+flutter run -d DEVICE_ID --enable-impeller --no-enable-hcpp
+```
+
+Replace `DEVICE_ID` with the ID from `flutter devices`. Check the logs for the
+actual rendering strategy. Repeat the same scroll, keyboard, rotation, and
+background/resume sequence. If only the first run fails, HCPP is a suspect.
+If both fail, try `flutter run -d DEVICE_ID --no-enable-impeller --no-enable-hcpp`
+to isolate the renderer.
+
+Record the device model, Android and Flutter versions, and the action that
+triggered the visible failure. Include nearby `SurfaceComposerClient` buffer
+errors or Impeller `No surface available` messages. These logs alone do not
+establish a rendering bug.
