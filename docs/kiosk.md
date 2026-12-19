@@ -229,6 +229,23 @@ Per-navigation host decisions, popup and external-launch policy, ephemeral
 sessions, permission prompts, file pickers, and downloads are not yet exposed
 as a complete host-controlled API. Do not assume that a missing callback is a
 security boundary.
+## Desktop form controls
+
+With input enabled, Linux and Windows render HTML select menus inside Flutter.
+Grouped and disabled options, multiple selection, and dismissal are handled
+without opening another OS window. Image alt text appears near the pointer.
+These controls require a native library built with the corresponding bridge.
+
+Known limitations in the pinned Servo 0.9 revision (`8640f087`):
+
+- On a fresh page, click an unfocused `<select>`. Servo may hide the picker on
+  focus instead of blur. Click the focused control again to open it. See
+  [issue #50239](https://github.com/servo/servo/issues/50239) and
+  [PR #50649](https://github.com/servo/servo/pull/50649). The native
+  `--form-controls` probe allows one retry until the dependency includes the fix.
+- Hovering `<img alt="Help">` produces a tooltip event; hovering
+  `<div title="Help">` does not. The bridge only renders events Servo sends.
+
 ## JavaScript dialogs
 
 Desktop Servo surfaces suppress page dialogs by default. For trusted pages,

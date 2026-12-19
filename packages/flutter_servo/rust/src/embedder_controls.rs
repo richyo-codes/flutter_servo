@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use servo::SelectElementOptionOrOptgroup as SelectItem;
 use servo::{ContextMenu, ContextMenuItem, EmbedderControl, EmbedderControlId};
 
 #[derive(Default)]
@@ -11,6 +12,8 @@ pub(crate) struct Controls {
     events: VecDeque<Value>,
     menu: Option<(u64, ContextMenu)>,
     picker: Option<(u64, servo::FilePicker)>,
+    select: Option<(u64, servo::SelectElement)>,
+    tooltip: Option<EmbedderControlId>,
     dialog: Option<(u64, EmbedderControlId, servo::SimpleDialog)>,
     ime: Option<(EmbedderControlId, u64)>,
 }
@@ -110,6 +113,37 @@ impl Controls {
     pub fn show(&mut self, control: EmbedderControl) {
         let control_id = control.id();
         match control {
+            EmbedderControl::SelectElement(select) => {
+                self.cancel_transient();
+                let id = NEXT_CONTROL_ID.fetch_add(1, Ordering::Relaxed);
+                let rect = select.position();
+                let mut items = Vec::new();
+                for item in select.options() {
+                    let options = match item {
+                        SelectItem::Option(option) => std::slice::from_ref(option),
+                        SelectItem::Optgroup { label, options } => {
+                            if !label.is_empty() {
+                                items.push(json!({"label":label}));
+                            }
+                            options.as_slice()
+                        }
+                    };
+                    for option in options {
+                        items.push(json!({"index":option.id,"label":option.label,
+                            "disabled":option.is_disabled}));
+                    }
+                }
+                self.events
+                    .push_back(json!({"type":"select","id":id,"items":items,
+                    "selected":select.selected_options(),"multiple":select.allow_select_multiple(),
+                    "x":rect.min.x,"y":rect.min.y,"width":rect.width(),"height":rect.height()}));
+                self.select = Some((id, select));
+            }
+            EmbedderControl::Tooltip(tip) => {
+                self.tooltip = Some(tip.id);
+                self.events.retain(|e| e["type"] != "tooltip");
+                self.events.push_back(json!({"type":"tooltip","text":tip.text.chars().take(1024).collect::<String>()}));
+            }
             EmbedderControl::SimpleDialog(dialog) => {
                 if self.dialog.is_some() {
                     dialog.dismiss();
@@ -190,6 +224,12 @@ impl Controls {
     }
 
     pub fn hide(&mut self, id: EmbedderControlId) {
+        if self.tooltip == Some(id) {
+            self.hide_tooltip();
+        }
+        if self.select.as_ref().is_some_and(|(_, s)| s.id() == id) {
+            self.cancel_transient();
+        }
         if self
             .dialog
             .as_ref()
@@ -214,11 +254,78 @@ impl Controls {
         self.navigation.take();
         self.picker.take();
         self.events.clear();
+        self.cancel_transient();
         self.cancel_dialog();
         self.dismiss_menu();
         if self.ime.take().is_some() {
             self.events.push_back(json!({"type": "hideIme"}));
         }
+    }
+
+    fn hide_tooltip(&mut self) {
+        if self.tooltip.take().is_some() {
+            self.events.retain(|e| e["type"] != "tooltip");
+            self.events.push_back(json!({"type":"tooltip","text":null}));
+        }
+    }
+
+    pub fn cancel_transient(&mut self) {
+        self.hide_tooltip();
+        if let Some((id, _)) = self.select.take() {
+            self.events.retain(|e| e["type"] != "select");
+            self.events.push_back(json!({"type":"hideSelect","id":id}));
+        }
+    }
+
+    pub fn respond_select(&mut self, id: u64, selected: &Value) -> bool {
+        let Some((pending, select)) = self.select.as_ref() else {
+            return false;
+        };
+        if *pending != id {
+            return false;
+        }
+        if selected.is_null() {
+            // Dropping the request restores its original selection.
+            self.select.take();
+            return true;
+        }
+        let Ok(indices) = serde_json::from_value::<Vec<usize>>(selected.clone()) else {
+            return false;
+        };
+        let multiple = select.allow_select_multiple();
+        if !multiple && indices.len() != 1 {
+            return false;
+        }
+        let mut remaining = indices
+            .iter()
+            .copied()
+            .collect::<std::collections::HashSet<_>>();
+        if remaining.len() != indices.len() {
+            return false;
+        }
+        let original = select.selected_options();
+        for item in select.options() {
+            let options = match item {
+                SelectItem::Option(option) => std::slice::from_ref(option),
+                SelectItem::Optgroup { options, .. } => options.as_slice(),
+            };
+            for option in options {
+                let chosen = remaining.remove(&option.id);
+                if option.is_disabled
+                    && (multiple || chosen)
+                    && chosen != original.contains(&option.id)
+                {
+                    return false;
+                }
+            }
+        }
+        if !remaining.is_empty() {
+            return false;
+        }
+        let (_, mut select) = self.select.take().unwrap();
+        select.select(indices);
+        select.submit();
+        true
     }
 
     pub fn cancel_picker(&mut self) {

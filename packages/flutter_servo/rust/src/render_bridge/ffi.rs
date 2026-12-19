@@ -500,6 +500,13 @@ unsafe fn control_response(session: *mut c_void, response: *const c_char) -> boo
                 .borrow_mut()
                 .decide_navigation(id, value["allow"].as_bool() == Some(true))
         }),
+        Some("select") => value["id"].as_u64().is_some_and(|id| {
+            session
+                .delegate
+                .controls
+                .borrow_mut()
+                .respond_select(id, &value["selected"])
+        }),
         Some("filePicker") => value["id"].as_u64().is_some_and(|id| {
             session
                 .delegate

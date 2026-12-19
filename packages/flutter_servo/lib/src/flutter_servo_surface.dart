@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'servo_text_input.dart';
+import 'servo_select.dart';
 import 'servo_page_semantics.dart';
 import 'backend.dart';
 import 'mobile_webview.dart';
@@ -75,6 +76,7 @@ class FlutterServoController {
         surface._nativeKey.currentState?._textureId == null) {
       return false;
     }
+    surface._nativeKey.currentState?._clearTransient();
     return await _FlutterServoSurfaceState._channel.invokeMethod<bool>(
           'selectTab',
           [id, closePrevious],
@@ -615,8 +617,75 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
     if (route != null && route.isActive) route.navigator?.removeRoute(route);
   }
 
+  Offset? _hover;
+  String? _tip;
+  int? _selectId;
+  RawDialogRoute<List<int>>? _selectRoute;
+
+  void _setTip(String? text) {
+    if (_tip != text && mounted) setState(() => _tip = text);
+  }
+
+  void _clearTransient() {
+    _setTip(null);
+    final route = _selectRoute;
+    _selectId = null;
+    _selectRoute = null;
+    if (route != null) {
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  Future<void> _showSelect(Map<String, dynamic> event) async {
+    final id = event['id'] as int;
+    _clearTransient();
+    final navigator = Navigator.maybeOf(context);
+    List<int>? selected;
+    if (widget.enableInputPlumbing &&
+        !_loadFailed &&
+        navigator != null &&
+        (event['items'] as List).isNotEmpty) {
+      final surface = context.findRenderObject()! as RenderBox;
+      final overlay =
+          navigator.overlay!.context.findRenderObject()! as RenderBox;
+      final scale = _devicePixelRatio ?? 1;
+      final origin = surface.localToGlobal(
+        Offset((event['x'] as num) / scale, (event['y'] as num) / scale),
+      );
+      final anchor =
+          overlay.globalToLocal(origin) &
+          Size(
+            (event['width'] as num) / scale,
+            (event['height'] as num) / scale,
+          );
+      _selectId = id;
+      final route = RawDialogRoute<List<int>>(
+        barrierLabel: 'Dismiss options',
+        barrierColor: null,
+        transitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => ServoSelect(anchor: anchor, event: event),
+      );
+      _selectRoute = route;
+      selected = await navigator.push(route);
+      if (!mounted || _selectId != id) return;
+      _selectRoute = null;
+      _selectId = null;
+    }
+    await _respondToControl({'type': 'select', 'id': id, 'selected': selected});
+  }
+
   void _handleControl(Map<String, dynamic> event) {
     switch (event['type']) {
+      case 'tooltip':
+        if (_hover != null && !_loadFailed && widget.enableInputPlumbing) {
+          _setTip(event['text'] as String?);
+        }
+      case 'select':
+        unawaited(_showSelect(event));
+      case 'hideSelect':
+        if (_selectId == event['id']) _clearTransient();
       case 'cursor':
         final cursor = switch (event['cursor']) {
           'None' => SystemMouseCursors.none,
@@ -936,6 +1005,8 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
       );
     }
     _hideMenu();
+    _tip = null;
+    _clearTransient();
     _textInput.close();
     _loadTimeoutTimer?.cancel();
     scheduleMicrotask(_dismissScriptDialog);
@@ -1068,6 +1139,7 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   void _reportError(PlatformException error) {
     if (_loadFailed) return;
     _loadFailed = true;
+    _clearTransient();
     _textInput.close();
     _hideMenu();
     _focusNode.unfocus();
@@ -1089,12 +1161,14 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pageZoom != widget.pageZoom) _scheduleTextureSync();
     if (oldWidget.enableInputPlumbing && !widget.enableInputPlumbing) {
+      _clearTransient();
       _textInput.close();
       _focusNode.unfocus();
     }
     if (oldWidget.content != widget.content ||
         oldWidget.contentType != widget.contentType ||
         oldWidget.reloadRevision != widget.reloadRevision) {
+      _clearTransient();
       _textInput.close();
       final retryingFailure = _loadFailed;
       _loadFailed = false;
@@ -1162,6 +1236,9 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   }
 
   Future<void> _sendFocusState(bool focused) {
+    // The picker owns Flutter focus temporarily, but is part of this WebView.
+    // Blurring Servo here would dismiss the very control we just presented.
+    if (!focused && _selectRoute != null) return Future<void>.value();
     if (!focused) _textInput.close();
     if (!widget.enableInputPlumbing) {
       return Future<void>.value();
@@ -1506,6 +1583,45 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
                               )
                             : null,
                       ),
+                    if (_tip != null &&
+                        _hover != null &&
+                        widget.enableInputPlumbing)
+                      Positioned(
+                        left: _hover!.dx.clamp(
+                          0.0,
+                          math.max(0.0, logicalSize.width - 288),
+                        ),
+                        top: (_hover!.dy + 20).clamp(
+                          0.0,
+                          math.max(0.0, logicalSize.height - 80),
+                        ),
+                        child: IgnorePointer(
+                          child: Material(
+                            color: Theme.of(context).colorScheme.inverseSurface,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth: math.min(280, logicalSize.width),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                _tip!,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onInverseSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               );
@@ -1542,11 +1658,19 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
           },
           child: MouseRegion(
             cursor: _cursor,
-            onHover: (event) => _queueMouseMove(event.localPosition),
-            onExit: (_) => unawaited(_sendMouseLeave()),
+            onHover: (event) {
+              _hover = event.localPosition;
+              _queueMouseMove(event.localPosition);
+            },
+            onExit: (_) {
+              _hover = null;
+              _setTip(null);
+              unawaited(_sendMouseLeave());
+            },
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
+                _setTip(null);
                 _focusNode.requestFocus();
                 unawaited(_sendFocusState(true));
                 _activeMouseButton = _mapMouseButtonsToServoButton(
