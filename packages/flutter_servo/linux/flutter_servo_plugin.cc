@@ -32,11 +32,16 @@ struct _FlutterServoPlugin {
   gchar* https_proxy_uri;
   gchar* no_proxy;
   guint frame_source_id;
+#if GTK_MAJOR_VERSION == 3
+  GtkWidget* frame_widget;
+  guint tick_id;
+#endif
   guint wake_source_id;
   int wake_fd;
   int load_progress;
   bool has_frame;
   bool trace_startup;
+  bool trace_frames;
   bool traced_first_frame;
   float display_scale;
   float page_zoom;
@@ -96,10 +101,47 @@ class ScopedServoGraphics {
   GdkGLContext* previous_ = nullptr;
 };
 
+static gboolean pump_servo_frame(gpointer user_data);
+
+static void cancel_frame(FlutterServoPlugin* self) {
+  if (self->frame_source_id) {
+    g_source_remove(self->frame_source_id);
+    self->frame_source_id = 0;
+  }
+#if GTK_MAJOR_VERSION == 3
+  if (self->tick_id && self->frame_widget) {
+    gtk_widget_remove_tick_callback(self->frame_widget, self->tick_id);
+  }
+  self->tick_id = 0;
+#endif
+}
+
+static void schedule_animation(FlutterServoPlugin* self) {
+  guint delay = 16;
+#if GTK_MAJOR_VERSION == 3
+  if (self->frame_widget && gtk_widget_get_mapped(self->frame_widget)) {
+    self->tick_id = gtk_widget_add_tick_callback(
+        self->frame_widget, [](GtkWidget*, GdkFrameClock*, gpointer data) -> gboolean {
+          auto* plugin = FLUTTER_SERVO_PLUGIN(data);
+          plugin->tick_id = 0;
+          if (plugin->trace_frames) {
+            g_printerr("servo-frame tick %" G_GINT64_FORMAT " 0\n", g_get_monotonic_time());
+          }
+          cancel_frame(plugin);
+          return pump_servo_frame(plugin);
+        }, self, nullptr);
+    // Keep the event loop alive if the compositor stops issuing ticks.
+    delay = 100;
+  }
+#endif
+  self->frame_source_id = g_timeout_add(delay, pump_servo_frame, self);
+}
+
 static gboolean pump_servo_frame(gpointer user_data) {
   ScopedServoGraphics graphics;
   FlutterServoPlugin* self = FLUTTER_SERVO_PLUGIN(user_data);
   self->frame_source_id = 0;
+  cancel_frame(self);
   if (self->session != nullptr && self->texture != nullptr &&
       rust_render_bridge_poll(self->rust_render_bridge, self->session)) {
     render_texture(self);
@@ -109,7 +151,7 @@ static gboolean pump_servo_frame(gpointer user_data) {
   if (self->load_progress != kFailedLoadProgress &&
       (self->wake_fd < 0 || rust_render_bridge_is_animating(
           self->rust_render_bridge, self->session))) {
-    self->frame_source_id = g_timeout_add(16, pump_servo_frame, self);
+    schedule_animation(self);
   }
   return G_SOURCE_REMOVE;
 }
@@ -139,15 +181,11 @@ static gboolean servo_woke(gint fd, GIOCondition condition, gpointer user_data) 
   if (rust_render_bridge_is_animating(self->rust_render_bridge,
                                       self->session)) {
     if (self->frame_source_id == 0) {
-      self->frame_source_id = g_timeout_add_full(
-          G_PRIORITY_HIGH_IDLE, 16, pump_servo_frame, self, nullptr);
+      schedule_animation(self);
     }
     return G_SOURCE_CONTINUE;
   }
-  if (self->frame_source_id != 0) {
-    g_source_remove(self->frame_source_id);
-    self->frame_source_id = 0;
-  }
+  cancel_frame(self);
   pump_servo_frame(self);
   return G_SOURCE_CONTINUE;
 }
@@ -231,6 +269,7 @@ static bool render_texture(FlutterServoPlugin* self) {
   }
 
   bool rendered = false;
+  const gint64 start = self->trace_frames ? g_get_monotonic_time() : 0;
   if (ensure_session(self)) {
     rust_render_bridge_set_viewport_scale(self->rust_render_bridge, self->session,
                                          self->display_scale, self->page_zoom);
@@ -265,6 +304,11 @@ static bool render_texture(FlutterServoPlugin* self) {
   }
 
   if (rendered) {
+    if (self->trace_frames) {
+      const gint64 now = g_get_monotonic_time();
+      g_printerr("servo-frame publish %" G_GINT64_FORMAT " %" G_GINT64_FORMAT "\n",
+                 now, now - start);
+    }
     if (self->trace_startup && !self->traced_first_frame) {
       self->traced_first_frame = true;
       g_printerr("servo-startup texture_published\n");
@@ -802,10 +846,14 @@ static void flutter_servo_plugin_dispose(GObject* object) {
     close(self->wake_fd);
     self->wake_fd = -1;
   }
-  if (self->frame_source_id != 0) {
-    g_source_remove(self->frame_source_id);
-    self->frame_source_id = 0;
+  cancel_frame(self);
+#if GTK_MAJOR_VERSION == 3
+  if (self->frame_widget) {
+    g_object_remove_weak_pointer(G_OBJECT(self->frame_widget),
+                                 reinterpret_cast<gpointer*>(&self->frame_widget));
+    self->frame_widget = nullptr;
   }
+#endif
   if (self->texture) servo_texture_clear_shared_frame(self->texture);
   rust_render_bridge_destroy_session(self->rust_render_bridge, self->session);
   self->session = nullptr;
@@ -844,6 +892,7 @@ static void flutter_servo_plugin_init(FlutterServoPlugin* self) {
   self->wake_fd = -1;
   self->load_progress = -1;
   self->trace_startup = g_strcmp0(g_getenv("FLUTTER_SERVO_TRACE_STARTUP"), "1") == 0;
+  self->trace_frames = g_strcmp0(g_getenv("FLUTTER_SERVO_TRACE_FRAMES"), "1") == 0;
   self->display_scale = 1.0f;
   self->page_zoom = 1.0f;
   self->navigation_state = {};
@@ -950,6 +999,16 @@ void flutter_servo_plugin_register_with_registrar(FlPluginRegistrar* registrar) 
       g_object_new(flutter_servo_plugin_get_type(), nullptr));
   plugin->texture_registrar = FL_TEXTURE_REGISTRAR(
       g_object_ref(fl_plugin_registrar_get_texture_registrar(registrar)));
+#if GTK_MAJOR_VERSION == 3
+  if (g_strcmp0(g_getenv("FLUTTER_SERVO_FRAME_CLOCK"), "1") == 0) {
+    if (FlView* view = fl_plugin_registrar_get_view_by_id(registrar, 0)) {
+      plugin->frame_widget = GTK_WIDGET(view);
+      g_object_add_weak_pointer(G_OBJECT(view),
+                                reinterpret_cast<gpointer*>(&plugin->frame_widget));
+      g_message("flutter_servo: GTK3 frame clock enabled");
+    }
+  }
+#endif
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel =

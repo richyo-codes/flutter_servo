@@ -1,4 +1,4 @@
-# Browser startup benchmark
+# Browser startup and scrolling benchmarks
 
 Build the Linux release example with the instrumented plugin, then run from
 the repository root:
@@ -40,6 +40,37 @@ On Windows, build the release example and run this from the repository root:
 ```powershell
 python tools/benchmark_browser_startup.py packages/flutter_servo/example/build/windows/x64/runner/Release/flutter_servo_example.exe --runs 10 --trace servo-startup-windows.json
 ```
+
+## GTK3 scrolling
+
+From the repository root, compare the same release binary and display:
+
+```sh
+app=packages/flutter_servo/example/build/linux/x64/release/bundle/flutter_servo_example
+python3 tools/benchmark_browser_scroll.py "$app" --trace /tmp/servo-scroll.json
+FLUTTER_SERVO_GPU_TEXTURES=0 python3 tools/benchmark_browser_scroll.py "$app" --trace /tmp/servo-upload.json
+```
+
+The tool serves a local page, warms up for one second, then scrolls using
+`requestAnimationFrame` for five seconds. Keep the window visible and at the
+same size. The tool enables `FLUTTER_SERVO_TRACE_FRAMES=1` for its child only.
+
+- Document advances count changes in the page's vertical scroll offset.
+- Producer events measure successful native renders through publication.
+- Flutter events count new texture transfers, excluding repeated draws. Check
+  the shared/upload counts before comparing runs.
+
+The trace contains host-side work on separate producer and raster tracks.
+The gaps measure time between completions, not vsync misses or input latency.
+Flutter can skip intermediate textures. Neither the callbacks nor the trace
+prove a frame was presented to the screen.
+
+For a GTK3 comparison, prefix either command with
+`FLUTTER_SERVO_FRAME_CLOCK=1`. This experimental mode schedules animation
+updates on the implicit Flutter view's GTK frame clock. A timeout keeps Servo
+running if ticks stop. Check the callback count: zero means the measured
+interval did not use GTK ticks. The default remains timer-based for animation;
+non-animating pages still respond to Servo wakeups.
 
 Run once on the local desktop and once over RDP if possible. The Servo
 graphics log identifies the renderer; compare initialization and texture

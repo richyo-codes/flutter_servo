@@ -19,6 +19,7 @@ struct _ServoTexture {
   bool upload_pending;
   GBytes* published_bytes;
   bool trace_first_frame;
+  bool trace_frames;
   GMutex buffer_mutex;
   GLuint texture_id;
   uint32_t texture_width;
@@ -136,6 +137,7 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
     }
   }
 
+  const gint64 start = self->trace_frames ? g_get_monotonic_time() : 0;
   const ScopedUploadState upload_state;
   if (self->texture_id == 0) {
     glGenTextures(1, &self->texture_id);
@@ -173,6 +175,11 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
                       g_object_ref(self), g_object_unref);
       return FALSE;
     }
+  }
+  if (self->trace_frames && self->upload_pending) {
+    const gint64 now = g_get_monotonic_time();
+    g_printerr("servo-frame %s %" G_GINT64_FORMAT " %" G_GINT64_FORMAT "\n",
+               self->shared_frame ? "shared" : "upload", now, now - start);
   }
   self->upload_pending = false;
 
@@ -215,6 +222,7 @@ static void servo_texture_init(ServoTexture* self) {
   self->consumer_display = EGL_NO_DISPLAY;
   self->shared_frame = nullptr;
   self->shared_enabled = g_strcmp0(g_getenv("FLUTTER_SERVO_GPU_TEXTURES"), "1") == 0;
+  self->trace_frames = g_strcmp0(g_getenv("FLUTTER_SERVO_TRACE_FRAMES"), "1") == 0;
 }
 
 bool servo_texture_wants_shared_frame(ServoTexture* self) {
