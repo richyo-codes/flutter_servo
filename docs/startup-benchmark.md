@@ -14,6 +14,12 @@ same app build and display backend for comparisons. To run without a desktop
 session, prefix the command with `xvfb-run -a env GDK_BACKEND=x11`. A virtual
 display does not represent Wayland, Windows, or RDP performance.
 
+On GTK3 Wayland compare the default run with the same command prefixed by
+`FLUTTER_SERVO_GPU_TEXTURES=0`. Check the first-texture counts for `shared`
+versus `upload`; a GPU renderer can still use CPU transfer. Older plugins
+that omit the transfer mode report `unknown`. This measures startup, not
+steady-state scroll performance.
+
 The default loopback page removes internet variability. Pass `--url` to
 measure a representative site separately. Each run starts a new process with
 temporary Servo storage; OS caches are not flushed.

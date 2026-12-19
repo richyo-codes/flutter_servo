@@ -72,6 +72,7 @@ def measure(bundle, url, timeout, load_wait):
     marks = {"launch": 0}
     tail = []
     renderer = None
+    transfer = "unknown"
     deadline = time.monotonic() + timeout
     try:
         while "texture_acquired" not in marks or "load_complete" not in marks:
@@ -92,11 +93,14 @@ def measure(bundle, url, timeout, load_wait):
                     first = name not in marks
                     marks.setdefault(name, (timestamp - start) / 1_000_000)
                     if name == "texture_acquired" and first:
+                        mode = line.partition(needle)[2].strip()
+                        if mode in ("shared", "upload"):
+                            transfer = mode
                         deadline = time.monotonic() + load_wait
         missing = set(point for _, a, b in PHASES for point in (a, b)) - marks.keys()
         if missing:
             raise RuntimeError(f"Missing startup markers {sorted(missing)}:\n" + "\n".join(tail))
-        return marks, renderer
+        return marks, renderer, transfer
     finally:
         if process.poll() is None:
             process.terminate()
@@ -149,9 +153,12 @@ def main():
             server.shutdown()
             worker.join()
     print(f"{args.runs} process-cold runs; milliseconds (median [min, max])")
-    runs = [marks for marks, _ in results]
-    for renderer in dict.fromkeys(renderer for _, renderer in results if renderer):
+    runs = [marks for marks, _, _ in results]
+    for renderer in dict.fromkeys(renderer for _, renderer, _ in results if renderer):
         print(renderer)
+    transfers = [mode for _, _, mode in results]
+    for mode in sorted(set(transfers)):
+        print(f"First texture: {mode} ({transfers.count(mode)}/{len(runs)})")
     for label, a, b in PHASES + OPTIONAL_PHASES:
         values = [run[b] - run[a] for run in runs if a in run and b in run]
         if values:
