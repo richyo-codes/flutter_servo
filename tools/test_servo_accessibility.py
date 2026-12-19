@@ -247,7 +247,7 @@ def main(library_path):
                 assert not send(type="scriptDialog", id=event["id"], accept=True)
                 wait_for(lambda e: True if e["title"] == expected else None, kind, "title")
             print("Servo JavaScript alert, confirm, and prompt replies passed")
-        if "--form-controls" in sys.argv:
+        if "--form-controls" in sys.argv or "--single-click-select" in sys.argv:
             move = bind("session_notify_mouse_move", boolean, pointer,
                         ctypes.c_int32, ctypes.c_int32)
             assert load(session, b"""
@@ -266,7 +266,7 @@ def main(library_path):
             wait_for(lambda e: e if e.get("text") is None else None, "tooltip dismissal", "tooltip")
             assert bind("session_focus_webview", boolean, pointer)(session)
             # Servo 0.9 hides the first picker if mousedown changes focus (#50239).
-            for _ in range(2):
+            for _ in range(1 if "--single-click-select" in sys.argv else 2):
                 assert button(session, 30, 35, 0, True)
                 assert button(session, 30, 35, 0, False)
                 select = wait_for(lambda e: e if e["type"] in ("select", "hideSelect") else None,
