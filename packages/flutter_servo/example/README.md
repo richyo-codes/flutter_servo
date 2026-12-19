@@ -16,7 +16,7 @@ up to 64 files for a multiple-file input. The page can read the selected
 files. Linux requires a desktop session with an XDG file chooser portal.
 
 Open **Embedding demos** (the flask icon beside bookmarks) for bundled login /
-consent, license-reader, documentation, and video diagnostic pages. See the
+consent, license-reader, documentation, video, and HTML controls pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.
 The login flow is mock-only; video playback depends on the native media backend.
 
