@@ -33,15 +33,16 @@ cargo build --release --manifest-path packages/flutter_servo/rust/Cargo.toml --f
 
 ## Precompiled Libraries
 
-**Browser CI** uploads optimized Linux x64 and Windows x64 libraries and
+**Browser CI** uploads optimized Linux x64, Linux ARM64, and Windows x64 libraries and
 SHA-256 checksums, then reuses the archives for the browser builds. Look for
 the downloads in the run's **Artifacts** section. Run **Servo Native Assets**
-manually for a library-only build. A `native-vX.Y.Z` tag publishes both libraries
+manually for a library-only build. A `native-vX.Y.Z` tag publishes all three archives
 under GitHub Releases.
 
 Use an archive matching your `flutter_servo` package's native code and ABI.
 Check `BUILD_INFO.txt` after extraction and verify the archive against its
-`.sha256` file before use. Linux builds use GitHub's `ubuntu-latest` runner and
+`.sha256` file before use. Linux builds use GitHub's `ubuntu-latest` (x64)
+and `ubuntu-24.04-arm` (ARM64) runners and
 require compatible system libraries. The Windows archive includes the matching ANGLE
 DLLs. Flutter still builds the small desktop plugin and application runner.
 
@@ -52,7 +53,7 @@ in your application's `pubspec.yaml`:
 hooks:
   user_defines:
     flutter_servo:
-      prebuilt_native_tag: native-v0.1.2
+      prebuilt_native_tag: native-v0.3.0
 ```
 
 The hook selects the archive for the target OS and architecture and checks its SHA-256
@@ -61,17 +62,8 @@ download that fails does not silently fall back to a Rust build.
 
 Install the stable package from [pub.dev](https://pub.dev/packages/flutter_servo).
 To test an unreleased Git revision, pin its commit and use a compatible native
-archive, or leave the tag unset to build from source. For example, this
-revision uses the same native code as `native-v0.1.2`:
-
-```yaml
-dependencies:
-  flutter_servo:
-    git:
-      url: https://github.com/richyo-codes/flutter_servo.git
-      ref: 1184634
-      path: packages/flutter_servo
-```
+archive, or leave the tag unset to build from source. The example above is for
+`flutter_servo` 0.3.0. Older archives lack the new desktop controls.
 
 For offline builds with an archive you already extracted, use this instead:
 
