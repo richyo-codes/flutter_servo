@@ -309,6 +309,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       final htmlCalls = calls.where((call) => call.method == 'setHtml');
+      expect(find.byTooltip('Close sidebar'), findsNothing);
       expect(htmlCalls, isNotEmpty);
       expect(
         (htmlCalls.last.arguments as List).first,
@@ -574,7 +575,7 @@ void main() {
     );
   }
 
-  testServoWidgets('bookmarks persist and open from the toolbar menu', (
+  testServoWidgets('bookmarks open and can be removed in the docked sidebar', (
     tester,
   ) async {
     final calls = <MethodCall>[];
@@ -606,7 +607,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('bookmarks-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final bookmarkItem = find.byType(PopupMenuItem<String>);
+    expect(calls.where((call) => call.method == 'createTexture'), isEmpty);
+    final bookmarkItem = find.byKey(const ValueKey('https://richyoung.ca'));
     expect(bookmarkItem, findsOneWidget);
     await tester.tap(bookmarkItem);
     await tester.pump();
@@ -614,9 +616,17 @@ void main() {
     final navigation = calls.lastWhere((call) => call.method == 'setUrl');
     expect(navigation.arguments, ['https://richyoung.ca']);
 
-    await tester.tap(find.byKey(const ValueKey('bookmark-toggle')));
+    calls.clear();
+    await tester.tap(find.byTooltip('Remove https://richyoung.ca'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(preferences.getStringList('browser.bookmarks'), isEmpty);
+    expect(calls.where((call) => call.method == 'setUrl'), isEmpty);
+    expect(find.textContaining('Use the star'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.byTooltip('Close sidebar'), findsNothing);
   });
 
   testServoWidgets('restores persisted bookmarks', (tester) async {

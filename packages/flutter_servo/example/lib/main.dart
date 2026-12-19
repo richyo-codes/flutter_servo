@@ -5,6 +5,7 @@ import 'package:flutter_servo/flutter_servo.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'browser_sidebar.dart';
 import 'demos.dart';
 
 enum _ViewportMode { desktop, mobile }
@@ -354,6 +355,12 @@ class _BrowserPageState extends State<BrowserPage> {
   bool _canGoForward = false;
   _ViewportMode _viewportMode = _ViewportMode.desktop;
   List<String> _bookmarks = const [];
+  BrowserPanel? _panel;
+
+  void _togglePanel(BrowserPanel panel) {
+    setState(() => _panel = _panel == panel ? null : panel);
+  }
+
   late final Future<void> _bookmarksReady;
   bool _bookmarkUpdateInFlight = false;
   int _demoLoadGeneration = 0;
@@ -398,8 +405,8 @@ class _BrowserPageState extends State<BrowserPage> {
     }
   }
 
-  Future<void> _toggleBookmark() async {
-    final address = _bookmarkableAddress;
+  Future<void> _toggleBookmark({String? remove}) async {
+    final address = remove ?? _bookmarkableAddress;
     if (address == null || _bookmarkUpdateInFlight) {
       return;
     }
@@ -407,7 +414,7 @@ class _BrowserPageState extends State<BrowserPage> {
     try {
       await _bookmarksReady;
       final bookmarks = [..._bookmarks];
-      if (!bookmarks.remove(address)) {
+      if (!bookmarks.remove(address) && remove == null) {
         bookmarks.add(address);
         bookmarks.sort();
       }
@@ -530,6 +537,12 @@ class _BrowserPageState extends State<BrowserPage> {
     ): () {
       _goForward();
     },
+    const SingleActivator(
+      LogicalKeyboardKey.keyB,
+      control: true,
+      includeRepeats: false,
+    ): () =>
+        _togglePanel(BrowserPanel.bookmarks),
     const SingleActivator(
       LogicalKeyboardKey.keyD,
       control: true,
@@ -820,36 +833,47 @@ class _BrowserPageState extends State<BrowserPage> {
                   onForward: _goForward,
                   onReload: _reload,
                   onToggleBookmark: _toggleBookmark,
-                  onOpenBookmark: _loadQuickSite,
-                  onOpenDemo: _openDemo,
+                  panel: _panel,
+                  onPanel: _togglePanel,
                   onSubmit: _navigate,
                   onViewportModeChanged: _setViewportMode,
                 ),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: _BrowserViewport(
-                      controller: _surfaceController,
-                      content: _content,
-                      contentType: _contentType,
-                      reloadRevision: _reloadRevision,
-                      pageZoom: _zoomPercent / 100,
-                      onWheelZoom: _supportsZoom
-                          ? (steps) => _setZoom(_zoomPercent + 10 * steps)
-                          : null,
-                      loadProgress: _loadProgress,
-                      viewportMode: _viewportMode,
-                      onLoadProgressChanged: _handleLoadProgress,
-                      onNavigationStateChanged: _handleNavigationState,
-                      onTitleChanged: _handleTitle,
-                      onFaviconChanged: _handleIcon,
-                      statusText: _statusText,
-                      onStatusTextChanged: (text) =>
-                          setState(() => _statusText = text),
-                      onQuickSite: _loadQuickSite,
-                      error: _surfaceError,
-                      onError: _handleSurfaceError,
-                      onRetry: _reload,
+                  child: BrowserWorkspace(
+                    panel: _panel,
+                    bookmarks: _bookmarks,
+                    address: _addressController.text,
+                    onRemove: _bookmarkUpdateInFlight
+                        ? null
+                        : (url) => _toggleBookmark(remove: url),
+                    onOpenBookmark: _loadQuickSite,
+                    onOpenDemo: _openDemo,
+                    onClose: () => setState(() => _panel = null),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: _BrowserViewport(
+                        controller: _surfaceController,
+                        content: _content,
+                        contentType: _contentType,
+                        reloadRevision: _reloadRevision,
+                        pageZoom: _zoomPercent / 100,
+                        onWheelZoom: _supportsZoom
+                            ? (steps) => _setZoom(_zoomPercent + 10 * steps)
+                            : null,
+                        loadProgress: _loadProgress,
+                        viewportMode: _viewportMode,
+                        onLoadProgressChanged: _handleLoadProgress,
+                        onNavigationStateChanged: _handleNavigationState,
+                        onTitleChanged: _handleTitle,
+                        onFaviconChanged: _handleIcon,
+                        statusText: _statusText,
+                        onStatusTextChanged: (text) =>
+                            setState(() => _statusText = text),
+                        onQuickSite: _loadQuickSite,
+                        error: _surfaceError,
+                        onError: _handleSurfaceError,
+                        onRetry: _reload,
+                      ),
                     ),
                   ),
                 ),
@@ -1051,8 +1075,8 @@ class _BrowserToolbar extends StatelessWidget {
     required this.onForward,
     required this.onReload,
     required this.onToggleBookmark,
-    required this.onOpenBookmark,
-    required this.onOpenDemo,
+    required this.panel,
+    required this.onPanel,
     required this.onSubmit,
     required this.onViewportModeChanged,
   });
@@ -1073,8 +1097,8 @@ class _BrowserToolbar extends StatelessWidget {
   final Future<void> Function() onForward;
   final Future<void> Function() onReload;
   final Future<void> Function() onToggleBookmark;
-  final ValueChanged<String> onOpenBookmark;
-  final ValueChanged<BrowserDemo> onOpenDemo;
+  final BrowserPanel? panel;
+  final ValueChanged<BrowserPanel> onPanel;
   final VoidCallback onSubmit;
   final ValueChanged<_ViewportMode> onViewportModeChanged;
 
@@ -1179,14 +1203,11 @@ class _BrowserToolbar extends StatelessWidget {
           final bookmarkControls = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PopupMenuButton<BrowserDemo>(
+              IconButton(
                 key: const ValueKey('demos-menu'),
                 tooltip: 'Embedding demos',
-                onSelected: onOpenDemo,
-                itemBuilder: (context) => [
-                  for (final demo in BrowserDemo.values)
-                    PopupMenuItem(value: demo, child: Text(demo.label)),
-                ],
+                isSelected: panel == BrowserPanel.demos,
+                onPressed: () => onPanel(BrowserPanel.demos),
                 icon: const Icon(Icons.science_outlined),
               ),
               IconButton(
@@ -1205,15 +1226,11 @@ class _BrowserToolbar extends StatelessWidget {
                       : Icons.star_border_rounded,
                 ),
               ),
-              PopupMenuButton<String>(
+              IconButton(
                 key: const ValueKey('bookmarks-menu'),
                 tooltip: 'Bookmarks',
-                enabled: bookmarks.isNotEmpty,
-                onSelected: onOpenBookmark,
-                itemBuilder: (context) => [
-                  for (final bookmark in bookmarks)
-                    PopupMenuItem(value: bookmark, child: Text(bookmark)),
-                ],
+                isSelected: panel == BrowserPanel.bookmarks,
+                onPressed: () => onPanel(BrowserPanel.bookmarks),
                 icon: const Icon(Icons.bookmarks_outlined),
               ),
             ],
