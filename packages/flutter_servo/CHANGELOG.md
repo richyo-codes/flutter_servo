@@ -1,5 +1,7 @@
 ## 0.3.0
 
+* Schedule GTK3 animations on the display frame clock by default. Set
+  `FLUTTER_SERVO_FRAME_CLOCK=0` to use the fixed 16 ms timer instead.
 * Upgrade the Linux and Windows renderer to Servo 0.9.0. Use
   `native-v0.3.0` for precompiled builds, or omit the tag to build from source.
 * Keep multiple tabs alive on one desktop surface with
