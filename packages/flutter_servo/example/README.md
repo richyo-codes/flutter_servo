@@ -11,3 +11,33 @@ The Linux runner embeds Servo; Windows support is experimental. Android uses
 the system WebView, not Servo. The package also selects WKWebView on iOS, but this
 example does not yet include an iOS runner. See
 [backend selection](../../../docs/backends.md) for capabilities and limitations.
+
+## Desktop tabs
+
+On Linux and Windows, drag a tab to reorder it or use these shortcuts:
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+T | Open a tab and focus the address bar |
+| Ctrl+W or Ctrl+F4 | Close the active tab unless it is the last one |
+| Ctrl+Shift+T | Reopen the most recently closed address or demo |
+| Ctrl+Tab or Ctrl+PageDown | Select the next tab |
+| Ctrl+Shift+Tab or Ctrl+PageUp | Select the previous tab |
+| Ctrl+1 through Ctrl+8 | Select a tab by position |
+| Ctrl+9 | Select the last tab |
+| Ctrl+Shift+PageUp or Ctrl+Shift+PageDown | Move the active tab left or right |
+| Ctrl+L | Select the address for editing |
+| Escape in the address bar | Discard the draft and show the current address |
+| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Zoom in, zoom out, or reset the current tab |
+
+Each open tab keeps its own zoom and address draft. Click the zoom percentage
+in the address bar to return to 100%. Hover over a link to preview its
+destination in the lower left of the page.
+
+Reopening loads the address again. It does not restore form entries, scroll
+position, or navigation history.
+
+## Android
+
+See the [Android build and device checks](../../../docs/backends.md#android-example)
+and [WebView rendering diagnostics](../../../docs/backends.md#android-rendering-diagnostics).
