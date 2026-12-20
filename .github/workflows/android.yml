@@ -1,0 +1,62 @@
+name: Android Debug APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths: &android_paths
+      - '.github/workflows/android.yml'
+      - 'tools/build_android_debug.sh'
+      - 'packages/flutter_servo/android/**'
+      - 'packages/flutter_servo/lib/**'
+      - 'packages/flutter_servo/hook/**'
+      - 'packages/flutter_servo/pubspec.*'
+      - 'packages/flutter_servo/example/android/**'
+      - 'packages/flutter_servo/example/lib/**'
+      - 'packages/flutter_servo/example/assets/**'
+      - 'packages/flutter_servo/example/pubspec.*'
+  pull_request:
+    paths: *android_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: webview
+            artifact: browser-webview-debug
+          - variant: servo
+            artifact: servo-preview-arm64-debug
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install preview compile SDK
+        if: matrix.variant == 'servo'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2"'
+      - name: Build and check APK
+        run: bash tools/build_android_debug.sh "${{ matrix.variant }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages/flutter_servo/example/build/app/outputs/flutter-apk/${{ matrix.artifact }}.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

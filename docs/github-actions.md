@@ -12,6 +12,17 @@ the run's **Artifacts** section and are retained for 14 days.
 The native archives are also available to embedders in the **Browser CI** run.
 Use **Servo Native Assets** for a standalone manual build or a `native-v*` tag.
 
+**Android Debug APKs** runs independently on Android, shared Dart, and example
+changes or by manual dispatch. Its artifacts are available for 14 days:
+
+- `browser-webview-debug.apk` is the full example browser using Android WebView.
+- `servo-preview-arm64-debug.apk` is the [local HTML preview](android-servo.md)
+  using the checksum-verified Servo AAR, not the full browser.
+
+Run `bash tools/build_android_debug.sh webview` or
+`bash tools/build_android_debug.sh servo` locally on Linux. CI checks APK
+contents, not on-device behavior. Neither APK is published on release tags.
+
 The GTK3 build uses standard Flutter stable on `ubuntu-latest`. The GTK4 build
 uses the public Flutter GTK4 fork and precompiled engine artifacts:
 
