@@ -19,6 +19,9 @@ report `unsupported-backend`; there is no silent engine substitution there.
 | Page zoom and proxy overrides | Supported | Not exposed by this package |
 | Page menus | Opt in with `enableContextMenu` | System menus |
 
+An opt-in [Android ARM64 Servo preview](android-servo.md) runs trusted local
+HTML in a separate widget. It does not change backend selection below.
+
 ## Choose a backend
 
 ```dart

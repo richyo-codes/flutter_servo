@@ -9,9 +9,11 @@ import java.util.Map;
 
 public final class FlutterServoDownloads implements FlutterPlugin {
     private MethodChannel channel;
+    private final AndroidServoPreview preview = new AndroidServoPreview();
 
     @Override
     public void onAttachedToEngine(FlutterPluginBinding binding) {
+        preview.attach(binding);
         channel = new MethodChannel(binding.getBinaryMessenger(), "flutter_servo/android_downloads");
         channel.setMethodCallHandler((call, result) -> {
             if (!call.method.equals("install") || !(call.arguments instanceof Number)) {
@@ -40,6 +42,7 @@ public final class FlutterServoDownloads implements FlutterPlugin {
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
+        preview.detach();
         channel.setMethodCallHandler(null);
         channel = null;
     }

@@ -4,9 +4,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val servoAar = providers.environmentVariable("FLUTTER_SERVO_ANDROID_AAR").orNull
+
+dependencies {
+    if (servoAar != null) implementation(files(servoAar))
+}
+
 android {
     namespace = "ca.richyoung.flutter_servo_browser"
-    compileSdk = flutter.compileSdkVersion
+    if (servoAar == null) compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -16,10 +22,15 @@ android {
 
     defaultConfig {
         applicationId = "ca.richyoung.flutter_servo_browser"
+        if (servoAar != null) {
+            applicationIdSuffix = ".servopreview"
+            ndk.abiFilters.clear()
+            ndk.abiFilters.add("arm64-v8a")
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Match the native WebView backend's Android API floor explicitly.
-        minSdk = 24
+        minSdk = if (servoAar == null) 24 else 29
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -36,6 +47,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+}
+
+extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
+    if (servoAar != null) compileSdk { version = release(37) { minorApiLevel = 2 } }
 }
 
 kotlin {
