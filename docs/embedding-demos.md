@@ -58,6 +58,16 @@ including switching demos while media is active and closing the app afterward.
 - Alt+Left and Alt+Right go back and forward.
 - Ctrl+D toggles the current page's bookmark.
 - Ctrl+Plus, Ctrl+Minus, and Ctrl+0 adjust and reset page zoom.
+- F12 toggles the JavaScript console on Linux and Windows.
+
+The console shows the active tab's recent page messages, including warnings
+and errors logged before you opened it. Try `console.warn("Heads up"); document.title`
+and press Enter. The warning and the title should appear on separate lines.
+Use Up and Down to recall commands, or Escape to close the prompt.
+
+Commands run in the page itself. Only execute code you trust. This is a
+console, not a full DevTools inspector. Build the native library from the same
+revision as the example to enable it.
 
 ## Browser Window Captures
 

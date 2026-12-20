@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'browser_sidebar.dart';
 import 'demos.dart';
+import 'dev_console.dart';
 
 enum _ViewportMode { desktop, mobile }
 
@@ -99,6 +100,19 @@ class BrowserPage extends StatefulWidget {
 
 class _BrowserPageState extends State<BrowserPage> {
   final _surfaceController = FlutterServoController();
+  final _consoles = <int, ConsoleLog>{};
+  bool _consoleOpen = false;
+
+  void _toggleConsole() {
+    setState(() => _consoleOpen = !_consoleOpen);
+    if (!_consoleOpen) _surfaceController.requestFocus();
+  }
+
+  void _log(int tab, String level, String text) {
+    if (!_tabs.contains(tab) && tab != _switchTarget) return;
+    (_consoles[tab] ??= ConsoleLog()).add(level, text);
+  }
+
   final _tabs = <int>[0];
   int _currentTab = 0;
   int _nextTab = 1;
@@ -266,6 +280,7 @@ class _BrowserPageState extends State<BrowserPage> {
       {'http', 'https'}.contains(Uri.tryParse(address)?.scheme);
 
   void _forgetTab(int id) {
+    _consoles.remove(id)?.dispose();
     _tabs.remove(id);
     final address = _addresses.remove(id) ?? 'about:blank';
     if (_canRestore(address)) {
@@ -505,6 +520,9 @@ class _BrowserPageState extends State<BrowserPage> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _browserFocusNode.dispose();
+    for (final log in _consoles.values) {
+      log.dispose();
+    }
     _tabScroll.dispose();
     _addressController.dispose();
     _addressFocusNode.dispose();
@@ -565,7 +583,7 @@ class _BrowserPageState extends State<BrowserPage> {
     );
   }
 
-  bool get _supportsZoom =>
+  bool get _usesDesktopServo =>
       resolveFlutterServoBackend(FlutterServoBackend.auto) ==
       FlutterServoBackend.servo;
 
@@ -595,6 +613,8 @@ class _BrowserPageState extends State<BrowserPage> {
         _focusAddressBar();
       },
     if (Platform.isLinux || Platform.isWindows) ...{
+      const SingleActivator(LogicalKeyboardKey.f12, includeRepeats: false):
+          _toggleConsole,
       _ctrl(LogicalKeyboardKey.keyT): () => _selectTab(_nextTab++),
       _ctrl(LogicalKeyboardKey.keyT, shift: true): () {
         if (_closedTabs.isNotEmpty) _selectTab(_nextTab++, reopen: true);
@@ -619,7 +639,7 @@ class _BrowserPageState extends State<BrowserPage> {
         _focusAddressBar,
     const SingleActivator(LogicalKeyboardKey.keyD, alt: true): _focusAddressBar,
     const SingleActivator(LogicalKeyboardKey.f6): _focusAddressBar,
-    if (_supportsZoom) ...{
+    if (_usesDesktopServo) ...{
       const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
           _setZoom(_zoomPercent + 10),
       const SingleActivator(
@@ -987,7 +1007,7 @@ class _BrowserPageState extends State<BrowserPage> {
                         contentType: _contentType,
                         reloadRevision: _reloadRevision,
                         pageZoom: _zoomPercent / 100,
-                        onWheelZoom: _supportsZoom
+                        onWheelZoom: _usesDesktopServo
                             ? (steps) => _setZoom(_zoomPercent + 10 * steps)
                             : null,
                         loadProgress: _loadProgress,
@@ -1003,6 +1023,7 @@ class _BrowserPageState extends State<BrowserPage> {
                             ? _pickUploadFiles
                             : null,
                         onPointerDown: _rememberLink,
+                        onConsoleMessage: _usesDesktopServo ? _log : null,
                         onStatusTextChanged: (text) =>
                             setState(() => _statusText = text),
                         onQuickSite: _loadQuickSite,
@@ -1013,6 +1034,20 @@ class _BrowserPageState extends State<BrowserPage> {
                     ),
                   ),
                 ),
+                if (_consoleOpen)
+                  SizedBox(
+                    height: (MediaQuery.sizeOf(context).height * 0.35).clamp(
+                      120.0,
+                      360.0,
+                    ),
+                    child: DevConsole(
+                      key: ValueKey(_currentTab),
+                      log: _consoles[_currentTab] ??= ConsoleLog(),
+                      onClose: _toggleConsole,
+                      evaluate: (script) => _surfaceController
+                          .evaluateInConsole(script, tab: _currentTab),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1431,6 +1466,7 @@ class _BrowserViewport extends StatelessWidget {
     required this.onNavigationStateChanged,
     required this.onTitleChanged,
     required this.onFaviconChanged,
+    required this.onConsoleMessage,
     required this.onStatusTextChanged,
     required this.statusText,
     required this.onPopupBlocked,
@@ -1454,6 +1490,7 @@ class _BrowserViewport extends StatelessWidget {
   final ValueChanged<FlutterServoNavigationState> onNavigationStateChanged;
   final ValueChanged<String?> onTitleChanged;
   final ValueChanged<Uint8List?> onFaviconChanged;
+  final void Function(int, String, String)? onConsoleMessage;
   final ValueChanged<String?> onStatusTextChanged;
   final String? statusText;
   final VoidCallback onPopupBlocked;
@@ -1479,11 +1516,13 @@ class _BrowserViewport extends StatelessWidget {
             onNavigationStateChanged: onNavigationStateChanged,
             onTitleChanged: onTitleChanged,
             onFaviconChanged: onFaviconChanged,
+            onConsoleMessage: onConsoleMessage,
             onStatusTextChanged: onStatusTextChanged,
             onPopupBlocked: onPopupBlocked,
             onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
+            enableJavaScriptDialogs: true,
             enableBeforeUnload: true,
           )
         : FlutterServoSurface.url(
@@ -1497,11 +1536,13 @@ class _BrowserViewport extends StatelessWidget {
             onNavigationStateChanged: onNavigationStateChanged,
             onTitleChanged: onTitleChanged,
             onFaviconChanged: onFaviconChanged,
+            onConsoleMessage: onConsoleMessage,
             onStatusTextChanged: onStatusTextChanged,
             onPopupBlocked: onPopupBlocked,
             onPickUploadFiles: onPickUploadFiles,
             onError: onError,
             enableContextMenu: true,
+            enableJavaScriptDialogs: true,
             enableBeforeUnload: true,
           );
 

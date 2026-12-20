@@ -396,6 +396,7 @@ unsafe fn take_control_event(session: *mut c_void) -> *mut c_char {
             None
         })
         .or_else(|| session.delegate.accessibility.borrow_mut().take_event())
+        .or_else(|| session.delegate.console.take(session.active_tab))
         .and_then(|event| std::ffi::CString::new(event).ok())
         .map_or(null_mut(), std::ffi::CString::into_raw)
 }
@@ -465,6 +466,39 @@ unsafe fn control_response(session: *mut c_void, response: *const c_char) -> boo
         return false;
     };
     match value["type"].as_str() {
+        Some("enableConsole") => {
+            let Some(enabled) = value["enabled"].as_bool() else {
+                return false;
+            };
+            session.delegate.console.set_enabled(enabled);
+            for tab in session.parked.values() {
+                tab.delegate.console.set_enabled(enabled);
+            }
+            true
+        }
+        Some("evaluateConsole") => {
+            let Some(script) = value["script"].as_str() else {
+                return false;
+            };
+            let Some(view) = session.webview.as_ref() else {
+                return false;
+            };
+            if !session.delegate.console.enabled.get()
+                || session.delegate.crashed.get()
+                || value["tab"].as_u64() != Some(session.active_tab)
+                || script.len() > 65536
+                || session.pending_navigation
+            {
+                return false;
+            }
+            let target = std::rc::Rc::downgrade(&session.delegate);
+            view.evaluate_javascript(script, move |result| {
+                if let Some(delegate) = target.upgrade() {
+                    delegate.console.result(result);
+                }
+            });
+            true
+        }
         Some("confirmUnload") => {
             let Some(enabled) = value["enabled"].as_bool() else {
                 return false;

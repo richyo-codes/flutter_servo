@@ -36,6 +36,7 @@ macro_rules! render_log {
     };
 }
 
+mod console;
 mod ffi;
 
 #[derive(Clone)]
@@ -73,6 +74,7 @@ impl EventLoopWaker for SessionWaker {
 }
 
 struct SessionDelegate {
+    console: console::Console,
     confirm_unload: Cell<bool>,
     host_navigation_policy: Cell<bool>,
     allowed_origins: Option<Rc<Vec<url::Origin>>>,
@@ -93,6 +95,7 @@ struct SessionDelegate {
 impl Default for SessionDelegate {
     fn default() -> Self {
         Self {
+            console: Default::default(),
             allowed_origins: None,
             confirm_unload: Cell::new(false),
             host_navigation_policy: Cell::new(false),
@@ -144,6 +147,13 @@ impl SessionDelegate {
 }
 
 impl WebViewDelegate for SessionDelegate {
+    fn show_console_message(&self, _: WebView, level: servo::ConsoleLogLevel, message: String) {
+        if self.console.enabled.get() {
+            self.console
+                .push(&format!("{level:?}").to_ascii_lowercase(), message);
+        }
+    }
+
     fn request_unload(&self, _: WebView, request: servo::AllowOrDenyRequest) {
         if self.confirm_unload.get() && !self.crashed.get() {
             self.controls.borrow_mut().request_unload(request);
@@ -460,6 +470,10 @@ impl ServoRenderSession {
         }
         // Only the active tab can present UI. Never leave a script waiting
         // for a response from a parked WebView.
+        next.delegate
+            .console
+            .enabled
+            .set(self.delegate.console.enabled.get());
         next.delegate
             .confirm_unload
             .set(self.delegate.confirm_unload.replace(false));
@@ -848,6 +862,10 @@ impl ServoRenderSession {
                     host_navigation_policy: self.delegate.host_navigation_policy.clone(),
                     ..SessionDelegate::default()
                 });
+                delegate
+                    .console
+                    .enabled
+                    .set(self.delegate.console.enabled.get());
                 delegate.begin_navigation();
                 let webview = WebViewBuilder::new(servo, rendering_context.clone())
                     .delegate(delegate.clone())

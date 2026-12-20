@@ -40,6 +40,116 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  testServoWidgets('browser shows and acknowledges a page alert', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final replies = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+        return 1;
+      }
+      if (call.method == 'respondToControl') {
+        replies.add(jsonDecode(call.arguments as String) as Map);
+      }
+      return true;
+    });
+    await tester.pumpWidget(const ServoBrowserApp());
+    await tester.pump();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(
+          'embedderControl',
+          jsonEncode({
+            'type': 'scriptDialog',
+            'kind': 'alert',
+            'id': 42,
+            'message': 'Hello',
+            'default': '',
+          }),
+        ),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hello'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello'), findsNothing);
+    expect(replies.last, {
+      'type': 'scriptDialog',
+      'id': 42,
+      'accept': true,
+      'value': '',
+    });
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testServoWidgets(
+    'F12 shows page logs and runs JavaScript in the active tab',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final commands = <Map>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+          return 1;
+        }
+        if (call.method == 'respondToControl') {
+          commands.add(jsonDecode(call.arguments as String) as Map);
+        }
+        return true;
+      });
+      await tester.pumpWidget(const ServoBrowserApp());
+      await tester.pump();
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(
+            'embedderControl',
+            jsonEncode({
+              'type': 'console',
+              'tab': 0,
+              'level': 'warn',
+              'text': 'example warning',
+            }),
+          ),
+        ),
+        (_) {},
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('example warning'), findsOneWidget);
+      final prompt = find.widgetWithText(
+        TextField,
+        'Run JavaScript in this tab',
+      );
+      expect(tester.widget<TextField>(prompt).focusNode!.hasFocus, isTrue);
+      await tester.enterText(prompt, '6*7');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(commands.last, {
+        'type': 'evaluateConsole',
+        'tab': 0,
+        'script': '6*7',
+      });
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+        '6*7',
+      );
+      await tester.tap(find.byTooltip('Clear console'));
+      await tester.pump();
+      expect(find.text('example warning'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pump();
+      expect(find.text('Console'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final link in [
     null,
     'javascript:alert(1)',

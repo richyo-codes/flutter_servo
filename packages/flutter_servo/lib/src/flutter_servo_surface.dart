@@ -42,6 +42,23 @@ class FlutterServoNavigationState {
 /// Load and zoom requests update the surface on its next build. Use the
 /// surface's progress and error callbacks to observe the result.
 class FlutterServoController {
+  /// Submit JavaScript to the active desktop tab. Results and exceptions arrive
+  /// through onConsoleMessage. False means the command was not accepted.
+  Future<bool> evaluateInConsole(String script, {int tab = 0}) async {
+    final surface = _attached;
+    if (_BackendSurfaceState._nativeOwner != surface ||
+        surface._nativeKey.currentState?._textureId == null ||
+        surface.widget.onConsoleMessage == null ||
+        script.trim().isEmpty) {
+      return false;
+    }
+    return await _FlutterServoSurfaceState._channel.invokeMethod<bool>(
+          'respondToControl',
+          jsonEncode({'type': 'evaluateConsole', 'script': script, 'tab': tab}),
+        ) ??
+        false;
+  }
+
   _BackendSurfaceState? _surface;
 
   bool get isAttached => _surface != null;
@@ -139,6 +156,7 @@ class FlutterServoSurface extends StatefulWidget {
        onError = config.onError,
        onTitleChanged = config.onTitleChanged,
        onFaviconChanged = config.onFaviconChanged,
+       onConsoleMessage = config.onConsoleMessage,
        onStatusTextChanged = config.onStatusTextChanged,
        onPopupBlocked = config.onPopupBlocked,
        onDownloadRequested = config.onDownloadRequested,
@@ -168,6 +186,7 @@ class FlutterServoSurface extends StatefulWidget {
     this.onError,
     this.onTitleChanged,
     this.onFaviconChanged,
+    this.onConsoleMessage,
     this.onStatusTextChanged,
     this.onPopupBlocked,
     this.onDownloadRequested,
@@ -199,6 +218,7 @@ class FlutterServoSurface extends StatefulWidget {
     this.onError,
     this.onTitleChanged,
     this.onFaviconChanged,
+    this.onConsoleMessage,
     this.onStatusTextChanged,
     this.onPopupBlocked,
     this.onDownloadRequested,
@@ -249,6 +269,9 @@ class FlutterServoSurface extends StatefulWidget {
 
   /// Desktop Servo status text, such as the hovered link destination.
   final ValueChanged<String?>? onStatusTextChanged;
+
+  /// Opt in to desktop page logs and developer console evaluation results.
+  final void Function(int tab, String level, String text)? onConsoleMessage;
 
   /// Desktop notification, not an authorization prompt. Servo does not supply
   /// the requested URL. Repeated requests may produce one notification.
@@ -686,6 +709,12 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
 
   void _handleControl(Map<String, dynamic> event) {
     switch (event['type']) {
+      case 'console':
+        widget.onConsoleMessage?.call(
+          event['tab'] as int,
+          event['level'] as String,
+          event['text'] as String,
+        );
       case 'beforeUnload':
         unawaited(_beforeUnload(event['id'] as int));
       case 'hideBeforeUnload':
@@ -1250,6 +1279,16 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   void didUpdateWidget(covariant FlutterServoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pageZoom != widget.pageZoom) _scheduleTextureSync();
+    if (_textureId != null &&
+        (oldWidget.onConsoleMessage == null) !=
+            (widget.onConsoleMessage == null)) {
+      unawaited(
+        _respondToControl({
+          'type': 'enableConsole',
+          'enabled': widget.onConsoleMessage != null,
+        }),
+      );
+    }
     if (oldWidget.enableBeforeUnload != widget.enableBeforeUnload) {
       if (!widget.enableBeforeUnload) _dismissUnload();
       if (_textureId != null) {
@@ -1444,6 +1483,12 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
                 code: 'unsupported-navigation-policy',
                 message: 'Native policy unavailable.',
               );
+            }
+            if (mounted && widget.onConsoleMessage != null) {
+              await _respondToControl({
+                'type': 'enableConsole',
+                'enabled': true,
+              });
             }
             if (mounted && widget.enableBeforeUnload) {
               await _configureUnload(true);

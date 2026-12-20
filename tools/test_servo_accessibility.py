@@ -91,6 +91,38 @@ def main(library_path):
         raise AssertionError(f"No matching accessibility update for {description}: {last_nodes}")
 
     try:
+        if "--console" in sys.argv:
+            assert send(type="enableConsole", enabled=True)
+            assert load(session, b"<title>Console</title><script>console.log('ready')</script>")
+
+            def expect_console(*messages):
+                # The evaluation callback may precede the console delegate.
+                pending = set(messages)
+
+                def collect(event):
+                    assert event["tab"] == 0
+                    for level, text in messages:
+                        if event["level"] == level and text in event["text"]:
+                            pending.discard((level, text))
+                    return True if not pending else None
+
+                wait_for(collect, str(messages), "console")
+
+            expect_console(("log", "ready"))
+            assert not send(type="evaluateConsole", tab=1, script="1+1")
+            assert send(type="evaluateConsole", tab=0,
+                        script="console.warn('careful'); console.error('oops'); 6*7")
+            expect_console(("warn", "careful"), ("error", "oops"), ("result", "42"))
+            assert send(type="evaluateConsole", tab=0, script="throw new Error('test exception')")
+            expect_console(("error", "test exception"))
+            assert send(type="evaluateConsole", tab=0, script="alert('Hello'); 123")
+            dialog = wait_for(lambda e: e, "console alert", "scriptDialog")
+            assert dialog["kind"] == "alert" and dialog["message"] == "Hello"
+            assert send(type="scriptDialog", id=dialog["id"], accept=True, value="")
+            expect_console(("result", "123"))
+            assert send(type="enableConsole", enabled=False)
+            assert not send(type="evaluateConsole", tab=0, script="1+1")
+            print("Servo developer console passed")
         if "--before-unload" in sys.argv:
             assert send(type="confirmUnload", enabled=True)
             assert load(session, b"""
