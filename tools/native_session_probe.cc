@@ -226,7 +226,11 @@ int main(int argc, char** argv) {
               << " load_progress=" << static_cast<unsigned>(progress(session)) << "\n";
     if (verify_destination && (progress(session) != 2 ||
         rgba[0] != 17 || rgba[1] != 101 || rgba[2] != 53 || rgba[3] != 255)) {
-      std::cerr << "native_probe: navigation destination did not finish painting\n";
+      std::cerr << "native_probe: navigation destination did not finish painting RGBA="
+                << static_cast<unsigned>(rgba[0]) << ","
+                << static_cast<unsigned>(rgba[1]) << ","
+                << static_cast<unsigned>(rgba[2]) << ","
+                << static_cast<unsigned>(rgba[3]) << "\n";
       return 20;
     }
   }
