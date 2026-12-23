@@ -15,12 +15,20 @@ at commit `0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb` from
 `fix/no-runtime-env-mutation-v4`. Local Servo or Surfman checkouts and private
 SSH credentials are not required; the lockfile records the resolved revisions.
 
-The Surfman patch avoids changing process-wide Mesa environment variables
-after Flutter starts threads. It does not force software or PRIME adapter
-selection. If needed, set `LIBGL_ALWAYS_SOFTWARE` or `DRI_PRIME` before starting
-the app. This remains a downstream workaround pending an upstream solution
-that preserves adapter selection without runtime environment mutation. The
-problem is tracked in [Surfman #402](https://github.com/servo/surfman/issues/402).
+On Linux, the plugin loads Servo into the Flutter process. Opening the first
+WebView can happen long after Flutter and GTK have started threads and set up
+graphics. A worker thread or Dart isolate still shares the same environment.
+
+In our reproduction of [Surfman #402](https://github.com/servo/surfman/issues/402),
+creating one EGL context descriptor with stock Surfman cleared
+`LIBGL_ALWAYS_SOFTWARE=1` and set a previously unset `DRI_PRIME` to `1`.
+Even if Flutter keeps its existing GPU context, other plugins initializing
+graphics later and newly launched child processes can see the changed settings.
+On Unix, a lock inside Surfman cannot protect native readers in other libraries
+from [concurrent environment writes](https://doc.rust-lang.org/std/env/fn.set_var.html#safety).
+
+The patch skips those writes. It does not force GPU or software rendering.
+Set Mesa preferences before launching the app if needed.
 
 ## Source Builds
 
