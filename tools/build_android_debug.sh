@@ -21,7 +21,7 @@ case "$variant" in
     fi
     printf '%s  %s\n' a0d405b1a1eb008ce06b00d16ef9d1b459ab621bf0d5b564c9e079243b5736da "$aar" | sha256sum -c -
     export FLUTTER_SERVO_ANDROID_AAR="$aar"
-    args=(--target-platform android-arm64 -t lib/android_servo.dart)
+    args=(--target-platform android-arm64 --dart-define=FLUTTER_SERVO_ANDROID=true -t lib/main.dart)
     name=servo-preview-arm64
     ;;
   *) echo "Usage: $0 webview|servo" >&2; exit 2 ;;

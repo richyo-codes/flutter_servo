@@ -1,3 +1,9 @@
+## Unreleased
+
+* Add an opt-in Android ARM64 Servo backend and example browser build
+  with HTTP(S), HTML, navigation, page events, touch and basic keyboard input.
+  Android WebView remains the default.
+
 ## 0.3.0
 
 * Schedule GTK3 animations on the display frame clock by default. Set

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum FlutterServoBackend { auto, servo, webview }
+enum FlutterServoBackend { auto, servo, webview, androidServo }
 
 /// Controls implemented by the adapter for a particular target platform.
 /// These describe API availability, not enforcement by an installed binary,
@@ -32,6 +32,12 @@ extension FlutterServoBackendCapabilities on FlutterServoBackend {
       isWeb: isWeb,
     );
     if (backend == null) return const {};
+    if (backend == FlutterServoBackend.androidServo) {
+      return const {
+        FlutterServoHostControl.title,
+        FlutterServoHostControl.loadMilestones,
+      };
+    }
     return Set.unmodifiable({
       FlutterServoHostControl.navigationPolicy,
       FlutterServoHostControl.title,
@@ -68,6 +74,9 @@ FlutterServoBackend? resolveFlutterServoBackend(
 }) {
   if (isWeb ?? kIsWeb) return null;
   final target = platform ?? defaultTargetPlatform;
+  if (requested == FlutterServoBackend.androidServo) {
+    return target == TargetPlatform.android ? requested : null;
+  }
   final mobile =
       target == TargetPlatform.android || target == TargetPlatform.iOS;
   final desktop =

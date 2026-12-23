@@ -31,7 +31,12 @@ List<String>? uploadExtensions(List<String> filters) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FlutterServo.init();
+  const androidServo = bool.fromEnvironment('FLUTTER_SERVO_ANDROID');
+  await FlutterServo.init(
+    backend: Platform.isAndroid && androidServo
+        ? FlutterServoBackend.androidServo
+        : FlutterServoBackend.auto,
+  );
   final uri = Uri.tryParse(
     Platform.environment['FLUTTER_SERVO_START_URL'] ?? '',
   );
@@ -40,6 +45,8 @@ Future<void> main() async {
           (uri.scheme == 'https' || uri.scheme == 'http') &&
           uri.host.isNotEmpty
       ? uri.toString()
+      : Platform.isAndroid && androidServo
+      ? 'https://example.com'
       : null;
   runApp(ServoBrowserApp(initialUrl: initialUrl));
 }

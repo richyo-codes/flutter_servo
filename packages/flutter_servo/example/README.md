@@ -20,8 +20,8 @@ consent, license-reader, documentation, video, and HTML controls pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.
 The login flow is mock-only; video playback depends on the native media backend.
 
-The Linux runner embeds Servo; Windows support is experimental. Android uses
-the system WebView, not Servo. The package also selects WKWebView on iOS, but this
+The Linux runner embeds Servo; Windows support is experimental. Android defaults
+to WebView, with an optional Servo build. The package selects WKWebView on iOS, but this
 example does not yet include an iOS runner. See
 [backend selection](../../../docs/backends.md) for capabilities and limitations.
 
@@ -54,6 +54,9 @@ Reopening loads the address again. It does not restore form entries, scroll
 position, or navigation history.
 
 ## Android
+
+The [Android ARM64 Servo preview](../../../docs/android-servo.md) runs this
+browser with Servo. The standalone touch demo remains in `lib/android_servo.dart`.
 
 See the [Android build and device checks](../../../docs/backends.md#android-example)
 and [WebView rendering diagnostics](../../../docs/backends.md#android-rendering-diagnostics).

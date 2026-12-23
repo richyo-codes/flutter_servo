@@ -2,7 +2,8 @@
 
 Flutter Servo WebView embeds web content using Servo on Linux and Windows.
 It offers an alternative to platform WebViews and Chromium on desktop.
-Android and iOS use the system WebView.
+Android and iOS default to the system WebView. An opt-in Android ARM64
+preview runs the example browser with Servo instead.
 
 This is an independent, third-party community package. It is not affiliated
 with or endorsed by the Servo project.
@@ -42,6 +43,15 @@ Future<void> main() async {
 
 For local content, replace `FlutterServoSurface.url` with
 `FlutterServoSurface.html` and pass HTML as `content`.
+
+## Android Servo Preview
+
+The source checkout supports `FlutterServoBackend.androidServo` for URLs and
+local HTML on ARM64 Android 10+. The example browser loaded remote pages on
+a Pixel 9 Pro. It requires the Servo AAR and Android compile SDK 37.2.
+See [Android setup and limitations](https://github.com/richyo-codes/flutter_servo/blob/main/docs/android-servo.md)
+before enabling it. Use trusted content only; the preview cannot enforce
+host navigation policies.
 
 ## Navigation and Input
 

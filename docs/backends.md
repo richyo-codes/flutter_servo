@@ -6,7 +6,7 @@ implementations. The example's minimum Android SDK is API 24. A future iOS
 runner should use at least iOS 15 for the current Flutter toolchain; no iOS
 runner is included or build-verified here.
 
-Desktop remains the Servo target. The default `auto` policy uses Servo on Linux
+The default `auto` policy uses Servo on Linux
 and Windows, and `webview_flutter` on Android/iOS. macOS and Flutter web currently
 report `unsupported-backend`; there is no silent engine substitution there.
 
@@ -19,8 +19,12 @@ report `unsupported-backend`; there is no silent engine substitution there.
 | Page zoom and proxy overrides | Supported | Not exposed by this package |
 | Page menus | Opt in with `enableContextMenu` | System menus |
 
-An opt-in [Android ARM64 Servo preview](android-servo.md) runs trusted local
-HTML in a separate widget. It does not change backend selection below.
+The table describes the default backends. On ARM64 Android 10+, the opt-in
+[Servo preview](android-servo.md) uses `FlutterServoBackend.androidServo`
+for URLs and HTML with a separate AAR. It supports one surface, navigation,
+title and load events, touch and basic text input. It does not support the
+desktop controls or host navigation policies. See the [iOS plan](ios.md)
+for the separate WKWebView and native Servo milestones.
 
 ## Choose a backend
 
@@ -68,7 +72,7 @@ Main-frame resource failures fail the load; subresource failures do not.
 
 ## Differences
 
-- Android uses its system WebView; iOS uses WKWebView. Neither is Servo.
+- By default Android uses its system WebView and iOS uses WKWebView.
 - Native WebViews own rendering, touch, keyboard, selection, and native menus.
   `enableContextMenu` controls only Servo's custom menu, not OS WebView menus.
 - `enableInputPlumbing: false` blocks Flutter pointer delivery on mobile; it is
@@ -79,7 +83,7 @@ Main-frame resource failures fail the load; subresource failures do not.
 - Mobile Native Assets builds skip Rust. No Android NDK Servo build is required.
 - Real OAuth should still use the system browser, not either embedded backend.
 
-Servo provides page context menus, modifier-aware keyboard selection, repeat
+Desktop Servo provides page context menus, modifier-aware keyboard selection, repeat
 events, and system clipboard support. Flutter forwards IME preedit and Unicode
 commits. Surrounding-text editing, reconversion, and autofill are unimplemented,
 and native candidate-window behavior still needs interactive validation.

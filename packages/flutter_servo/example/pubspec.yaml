@@ -1,5 +1,5 @@
 name: flutter_servo_example
-description: "Example app for the flutter_servo package."
+description: "Example browser with desktop Servo, Android WebView, and an optional Android ARM64 Servo backend."
 publish_to: 'none'
 
 environment:

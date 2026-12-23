@@ -4,7 +4,8 @@
 
 Embed web content in Flutter with [Servo](https://servo.org/), a Rust web engine.
 Flutter Servo WebView offers an alternative to platform WebViews and Chromium
-on Linux and Windows. Android and iOS use the system WebView.
+on Linux and Windows. Android and iOS default to the system WebView.
+On Android ARM64 you can also [run the example browser with Servo](docs/android-servo.md).
 
 This is an independent community project. It is not affiliated with or endorsed by the Servo project.
 See [Third-Party Notices](packages/flutter_servo/THIRD_PARTY_NOTICES.md) for
@@ -34,7 +35,7 @@ to initialize the engine and display a URL or local HTML.
 
 Desktop builds compile Servo from source by default. To skip that step,
 [use a precompiled library](docs/native-builds.md#precompiled-libraries)
-that matches your package version. Mobile builds skip Rust entirely.
+that matches your package version. The Android preview bundles a prebuilt Servo AAR.
 
 ## Example Browser
 

@@ -1,6 +1,7 @@
 package ca.richyoung.flutter_servo;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -27,17 +28,19 @@ final class AndroidServoPreview {
                     return;
                 }
                 String url = call.argument("url");
-                if (url == null || !url.startsWith("data:text/html;")) {
-                    result.error("invalid-html", "Expected local HTML.", null);
+                if (!validTarget(url)) {
+                    result.error("invalid-url", "Expected HTTP(S) or local HTML.", null);
                     return;
                 }
+                String eventName = call.argument("events");
+                MethodChannel events = new MethodChannel(binding.getBinaryMessenger(), eventName);
                 owner = this;
                 entry = binding.getTextureRegistry().createSurfaceTexture();
                 Size size = resize(call);
                 Surface surface = new Surface(entry.surfaceTexture());
                 Context context = binding.getApplicationContext();
                 long id = entry.id();
-                Engine.INSTANCE.open(context, surface, size, url, error -> {
+                Engine.INSTANCE.open(context, surface, size, url, events, error -> {
                     if (entry == null || entry.id() != id) {
                         result.error("disposed", "Preview closed during startup.", null);
                     } else if (error != null) {
@@ -56,6 +59,38 @@ final class AndroidServoPreview {
             }
             Engine engine = Engine.INSTANCE;
             switch (call.method) {
+                case "pause":
+                    engine.thread.post(engine::pause);
+                    break;
+                case "resume":
+                    Size resumedSize = resize(call);
+                    engine.thread.post(() -> engine.resume(resumedSize));
+                    break;
+                case "load":
+                    String url = call.argument("url");
+                    if (!validTarget(url)) {
+                        result.error("invalid-url", "Expected HTTP(S) or local HTML.", null);
+                        return;
+                    }
+                    engine.thread.post(() -> engine.jni.loadUri(url));
+                    break;
+                case "goBack":
+                    engine.thread.post(() -> engine.jni.goBack());
+                    break;
+                case "goForward":
+                    engine.thread.post(() -> engine.jni.goForward());
+                    break;
+                case "reload":
+                    engine.thread.post(() -> engine.jni.reload());
+                    break;
+                case "input":
+                    String text = call.argument("text");
+                    int key = call.argument("key");
+                    engine.thread.post(() -> {
+                        if (key != 0) engine.key(key, 0);
+                        text.codePoints().forEach(c -> engine.key(0, c));
+                    });
+                    break;
                 case "resize":
                     Size size = resize(call);
                     engine.thread.post(() -> engine.jni.resize(size));
@@ -77,8 +112,16 @@ final class AndroidServoPreview {
                 case "dispose": close(); break;
                 default: result.notImplemented(); return;
             }
-            result.success(null);
+            result.success(true);
         });
+    }
+
+    private static boolean validTarget(String url) {
+        if (url == null) return false;
+        if (url.startsWith("data:text/html;")) return true;
+        Uri uri = Uri.parse(url);
+        return ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+            && uri.getHost() != null && !uri.getHost().isEmpty() && uri.getUserInfo() == null;
     }
 
     private Size resize(MethodCall call) {
@@ -109,7 +152,21 @@ final class AndroidServoPreview {
         private final Handler thread;
         private JNIServo jni;
         private Surface surface;
+        private boolean painting;
         private String failure;
+        private volatile MethodChannel events;
+
+        void key(int code, int unicode) {
+            jni.keydown(code, unicode);
+            jni.keyup(code, unicode);
+        }
+
+        private void emit(String method, Object value) {
+            MethodChannel target = events;
+            if (target != null) main.post(() -> {
+                if (events == target) target.invokeMethod(method, value);
+            });
+        }
 
         private Engine() {
             HandlerThread worker = new HandlerThread("ServoGL");
@@ -118,8 +175,9 @@ final class AndroidServoPreview {
         }
 
         void open(Context context, Surface target, Size size, String url,
-                  java.util.function.Consumer<String> done) {
+                  MethodChannel targetEvents, java.util.function.Consumer<String> done) {
             thread.post(() -> {
+                events = targetEvents;
                 surface = target;
                 if (failure == null) {
                     try {
@@ -131,6 +189,7 @@ final class AndroidServoPreview {
                             jni.resumePainting(target, size);
                             jni.loadUri(url);
                         }
+                        painting = true;
                         Choreographer.getInstance().postFrameCallback(this);
                     } catch (RuntimeException | LinkageError error) {
                         failure = error.toString();
@@ -141,10 +200,25 @@ final class AndroidServoPreview {
             });
         }
 
+        void pause() {
+            if (!painting) return;
+            painting = false;
+            Choreographer.getInstance().removeFrameCallback(this);
+            jni.pausePainting();
+        }
+
+        void resume(Size size) {
+            if (painting || surface == null || failure != null) return;
+            jni.resumePainting(surface, size);
+            painting = true;
+            jni.performUpdates();
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+
         void close(SurfaceTextureEntry previous) {
             thread.post(() -> {
-                Choreographer.getInstance().removeFrameCallback(this);
-                if (failure == null) jni.pausePainting();
+                events = null;
+                pause();
                 surface.release();
                 surface = null;
                 main.post(previous::release);
@@ -152,23 +226,26 @@ final class AndroidServoPreview {
         }
 
         @Override public void doFrame(long time) {
+            if (!painting) return;
             jni.doFrame();
             Choreographer.getInstance().postFrameCallback(this);
         }
 
         @Override public void wakeup() {
             thread.post(() -> {
-                if (surface != null && failure == null) jni.performUpdates();
+                if (painting) jni.performUpdates();
             });
         }
 
-        @Override public void onAlert(String message) {}
-        @Override public void onLoadStarted() {}
-        @Override public void onLoadEnded() {}
-        @Override public void onTitleChanged(String title) {}
-        @Override public void onUrlChanged(String url) {}
-        @Override public void onHistoryChanged(boolean back, boolean forward) {}
-        @Override public void onImeShow() {}
-        @Override public void onImeHide() {}
+        @Override public void onAlert(String message) { emit("alert", message); }
+        @Override public void onLoadStarted() { emit("loading", true); }
+        @Override public void onLoadEnded() { emit("loading", false); }
+        @Override public void onTitleChanged(String title) { emit("title", title); }
+        @Override public void onUrlChanged(String url) { emit("url", url); }
+        @Override public void onHistoryChanged(boolean back, boolean forward) {
+            emit("history", java.util.Arrays.asList(back, forward));
+        }
+        @Override public void onImeShow() { emit("ime", true); }
+        @Override public void onImeHide() { emit("ime", false); }
     }
 }

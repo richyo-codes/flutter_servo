@@ -16,8 +16,8 @@ Use **Servo Native Assets** for a standalone manual build or a `native-v*` tag.
 changes or by manual dispatch. Its artifacts are available for 14 days:
 
 - `browser-webview-debug.apk` is the full example browser using Android WebView.
-- `servo-preview-arm64-debug.apk` is the [local HTML preview](android-servo.md)
-  using the checksum-verified Servo AAR, not the full browser.
+- `servo-preview-arm64-debug.apk` runs the same browser with the
+  [Android Servo preview](android-servo.md) and a checksum-verified AAR.
 
 Run `bash tools/build_android_debug.sh webview` or
 `bash tools/build_android_debug.sh servo` locally on Linux. CI checks APK

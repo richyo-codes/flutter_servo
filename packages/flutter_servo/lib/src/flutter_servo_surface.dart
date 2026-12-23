@@ -12,6 +12,7 @@ import 'servo_text_input.dart';
 import 'servo_select.dart';
 import 'servo_page_semantics.dart';
 import 'backend.dart';
+import 'android_servo_surface.dart';
 import 'mobile_webview.dart';
 
 enum FlutterServoContentType {
@@ -336,6 +337,7 @@ class _BackendSurfaceState extends State<FlutterServoSurface> {
   final _nativeKey = GlobalKey<_FlutterServoSurfaceState>();
   late final bool _initialProtected;
   final _mobileKey = GlobalKey<MobileWebViewState>();
+  final _androidKey = GlobalKey<AndroidServoSurfaceState>();
   bool _reportedUnsupported = false;
   FlutterServoBackend? _backend;
   FlutterServoContentType? _contentType;
@@ -410,6 +412,9 @@ class _BackendSurfaceState extends State<FlutterServoSurface> {
   }
 
   Future<bool> _navigate(String command) async {
+    if (_backend == FlutterServoBackend.androidServo) {
+      return await _androidKey.currentState?.navigate(command) ?? false;
+    }
     if (_backend == FlutterServoBackend.webview) {
       return await _mobileKey.currentState?.navigate(command) ?? false;
     }
@@ -514,6 +519,9 @@ class _BackendSurfaceState extends State<FlutterServoSurface> {
       zoomOverride: _zoom,
     );
     if (backend == FlutterServoBackend.servo) _nativeOwner = this;
+    if (backend == FlutterServoBackend.androidServo) {
+      return AndroidServoSurface(key: _androidKey, config: config);
+    }
     return backend == FlutterServoBackend.webview
         ? MobileWebView(key: _mobileKey, config: config)
         : _NativeSurface(config, key: _nativeKey);
