@@ -102,17 +102,6 @@ set(include_flutter_servo_tests TRUE)
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
-if(DEFINED rust_lib_flutter_servo_bundled_libraries)
-  list(GET rust_lib_flutter_servo_bundled_libraries 0 FLUTTER_SERVO_RUST_LIB)
-  add_dependencies(flutter_servo_plugin rust_lib_flutter_servo_cargokit)
-  target_link_libraries(flutter_servo_plugin PRIVATE
-    "-Wl,--no-as-needed"
-    "${FLUTTER_SERVO_RUST_LIB}"
-    "-Wl,--as-needed"
-  )
-endif()
-
-
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
 # directory.
