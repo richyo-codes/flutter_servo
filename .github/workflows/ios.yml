@@ -1,0 +1,47 @@
+name: iOS WebView
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ios.yml'
+      - 'packages/flutter_servo/lib/**'
+      - 'packages/flutter_servo/hook/**'
+      - 'packages/flutter_servo/pubspec.yaml'
+      - 'packages/flutter_servo/example/ios/**'
+      - 'packages/flutter_servo/example/integration_test/ios_webview_test.dart'
+      - 'packages/flutter_servo/example/lib/**'
+      - 'packages/flutter_servo/example/assets/**'
+      - 'packages/flutter_servo/example/pubspec.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-webview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: packages/flutter_servo/example
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build unsigned browser
+        run: flutter build ios --release --no-codesign --no-pub
+      - name: Test WKWebView in an iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-")) |
+             .value[] | select(.name | startswith("iPhone"))] |
+             (map(select(.state == "Booted"))[0] // .[0]).udid // error("No available iPhone simulator")')
+          xcrun simctl bootstatus "$device" -b
+          flutter test --no-pub -d "$device" integration_test/ios_webview_test.dart

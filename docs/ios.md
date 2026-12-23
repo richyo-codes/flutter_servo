@@ -1,23 +1,18 @@
-# iOS implementation plan
+# iOS example and native Servo plan
 
-The package routes iOS to WKWebView through `webview_flutter`. The example
-does not yet have an iOS runner. Neither the example nor native Servo has been
-validated on iOS. Keep these as separate milestones.
+The example targets iOS 15+ and uses WKWebView through `webview_flutter`.
+The runner still needs validation with Xcode and a physical device. This is
+not a native Servo build.
 
 ## 1. Run the browser with WKWebView
 
-On a Mac with Xcode, generate an iOS runner in a temporary Flutter project
-using the same Flutter version and example name. Bring only the runner into
-`packages/flutter_servo/example/ios`. Review its bundle ID, deployment target,
-plugin registration, signing and network settings before committing.
-Keep the app on `FlutterServoBackend.auto`. Do not add the Android AAR,
-desktop Rust library, or broad network exceptions.
-
-From the example directory:
+On a Mac with Xcode, start an iPhone simulator. From
+`packages/flutter_servo/example`, use the simulator ID from `flutter devices`:
 
 ```sh
 flutter pub get
-flutter build ios --simulator --debug
+flutter devices
+flutter test -d <simulator-id> integration_test/ios_webview_test.dart
 flutter run -d <simulator-id>
 flutter build ios --release --no-codesign
 ```
@@ -26,8 +21,12 @@ Verify the browser opens an HTTPS page and a bundled HTML demo. Check title
 and URL updates, back/forward, reload, blocked navigation, error recovery,
 keyboard and scrolling, safe areas, rotation, background/resume, and VoiceOver.
 Repeat on a signed physical iPhone build before claiming device support.
-Add a path-filtered macOS CI job for the unsigned build and simulator smoke
-test once the runner works. Keep signing and distribution out of that job.
+For an iPhone, open `ios/Runner.xcworkspace`, choose a signing team for Runner,
+and use a unique bundle identifier if needed. Run with the physical device ID.
+
+The **iOS WebView** workflow builds the unsigned browser and checks that
+WKWebView reports two successive local document titles on an iPhone simulator.
+It runs on relevant pull requests or manually, without signing or distribution.
 
 ## 2. Investigate native Servo separately
 

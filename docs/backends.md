@@ -2,9 +2,8 @@
 
 The package and example require Flutter 3.47 or newer and Dart 3.13 or newer
 (below Dart 4). These declarations match the current resolved WebView platform
-implementations. The example's minimum Android SDK is API 24. A future iOS
-runner should use at least iOS 15 for the current Flutter toolchain; no iOS
-runner is included or build-verified here.
+implementations. The default Android example requires API 24. The iOS runner
+targets iOS 15+ and awaits validation on macOS.
 
 The default `auto` policy uses Servo on Linux
 and Windows, and `webview_flutter` on Android/iOS. macOS and Flutter web currently

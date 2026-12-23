@@ -1,5 +1,5 @@
 name: flutter_servo_example
-description: "Example browser with desktop Servo, Android WebView, and an optional Android ARM64 Servo backend."
+description: "Example browser with desktop Servo, Android WebView, iOS WKWebView, and an optional Android ARM64 Servo backend."
 publish_to: 'none'
 
 environment:
@@ -17,6 +17,8 @@ dependencies:
   shared_preferences: ^2.5.6
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

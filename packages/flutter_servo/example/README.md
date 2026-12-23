@@ -21,8 +21,8 @@ consent, license-reader, documentation, video, and HTML controls pages. See the
 The login flow is mock-only; video playback depends on the native media backend.
 
 The Linux runner embeds Servo; Windows support is experimental. Android defaults
-to WebView, with an optional Servo build. The package selects WKWebView on iOS, but this
-example does not yet include an iOS runner. See
+to WebView, with an optional Servo build. The [iOS example](../../../docs/ios.md)
+targets iOS 15+ using WKWebView, not Servo. See
 [backend selection](../../../docs/backends.md) for capabilities and limitations.
 
 ## Desktop tabs
