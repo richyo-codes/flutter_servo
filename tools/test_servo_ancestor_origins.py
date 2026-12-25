@@ -6,6 +6,8 @@ import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -71,11 +73,22 @@ class Handler(BaseHTTPRequestHandler):
                           "f.remove();const g=document.createElement('iframe');"
                           f"g.src={json.dumps(child)};document.body.append(g);")
                 script += "setTimeout(()=>{" + action + "},30);"
-            if mode == "removed":
+            if mode in ("removed", "navigated"):
+                transition = "f.remove();"
+                if mode == "navigated":
+                    transition = (
+                        "f.onload=null;await new Promise(resolve => {"
+                        "addEventListener('message', e => {"
+                        f"if(e.origin === {json.dumps(second)}) resolve();"
+                        "});"
+                        f"f.src={json.dumps(second + '/child')};"
+                        "});"
+                    )
                 script = (
                     "const f = document.createElement('iframe');"
-                    "f.onload=()=>{const loc=f.contentWindow.location;"
-                    "const before=Array.from(loc.ancestorOrigins); f.remove();"
+                    "f.onload=async()=>{const loc=f.contentWindow.location;"
+                    "const before=Array.from(loc.ancestorOrigins);"
+                    f"{transition}"
                     "console.log('ANCESTORS:'+JSON.stringify({before,"
                     "after:Array.from(loc.ancestorOrigins)}));};"
                     "f.src='about:blank';document.body.append(f);"
@@ -98,9 +111,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
+    if not args.worker:
+        # A Servo script thread can panic without changing the host exit code.
+        run = subprocess.run(
+            [sys.executable, __file__, "--worker", str(args.library),
+             "--rounds", str(args.rounds)], stderr=subprocess.PIPE,
+        )
+        sys.stderr.buffer.write(run.stderr)
+        if b"Must always have ancestor origins initialized" in run.stderr:
+            raise SystemExit("Location.ancestorOrigins initialization panic")
+        if b"panicked at" in run.stderr or b"assertion failed" in run.stderr:
+            raise SystemExit("Native panic or assertion during ancestor-origin checks")
+        raise SystemExit(run.returncode)
     servers = [ThreadingHTTPServer(("127.0.0.1", 0), Handler) for _ in range(2)]
     origins = [f"http://127.0.0.1:{server.server_port}" for server in servers]
     for server in servers:
@@ -142,6 +168,7 @@ def main():
         "superseded": [origins[0]],
         "detached": [origins[0]],
         "removed": {"before": [origins[0]], "after": []},
+        "navigated": {"before": [origins[0]], "after": []},
     }
     try:
         if not respond(session, b'{"type":"enableConsole","enabled":true}'):
