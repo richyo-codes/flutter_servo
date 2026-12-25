@@ -1,8 +1,8 @@
 # Embedding in a kiosk
 
-**Build from the current source to try these controls.** The released
-`native-v0.1.2` binary predates the origin policy. Setting the environment
-variable with that binary does not enable the restriction.
+**Verify the native library before deployment.** An older binary can ignore
+an unsupported origin policy even when the environment variable is set.
+Use a matching build and test a blocked destination.
 
 When your app explicitly selects an engine, query that engine's
 `hostControls()` rather than the platform default. For example,
@@ -172,7 +172,8 @@ without fetching or saving the file in Dart.
 
 ## End a visitor session
 
-For a source-built desktop renderer, set `FLUTTER_SERVO_EPHEMERAL=1` before
+Desktop Servo does not restore cookies or web storage across restarts by
+default. For a source-built desktop renderer, set `FLUTTER_SERVO_EPHEMERAL=1` before
 launch. Each new Servo engine uses temporary storage and no configured profile
 directory. Navigating, reloading, or changing the Flutter controller does not
 start a new engine. Terminate the visitor's browser process between users.
@@ -225,10 +226,8 @@ policy prevents startup. Test redirects and outbound subresource requests
 against your network policy. A missing variable means unrestricted navigation,
 so validate the launcher configuration before starting an unattended kiosk.
 
-Per-navigation host decisions, popup and external-launch policy, ephemeral
-sessions, permission prompts, file pickers, and downloads are not yet exposed
-as a complete host-controlled API. Do not assume that a missing callback is a
-security boundary.
+Host controls vary by backend. A missing callback is not a security boundary.
+
 ## Leave-page confirmation
 
 Set `enableBeforeUnload: true` on a desktop `FlutterServoSurface` to show a

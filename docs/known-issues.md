@@ -1,7 +1,7 @@
 # Known issues
 
-These observations apply to the desktop Servo backend pinned to
-[Servo 0.9 at `8640f087`](https://github.com/richyo-codes/servo/commit/8640f087431b3a8c8078f0415c3a6e070b0f0268).
+These observations apply to the desktop Servo backend pinned in
+[Cargo.toml](../packages/flutter_servo/rust/Cargo.toml).
 They do not describe the mobile system WebView.
 
 ## Dropdowns can take two clicks

@@ -24,23 +24,15 @@ Run `bash tools/build_android_debug.sh webview` or
 contents, not on-device behavior. Neither APK is published on release tags.
 
 The GTK3 build uses standard Flutter stable on `ubuntu-latest`. The GTK4 build
-uses the public Flutter GTK4 fork and precompiled engine artifacts:
-
-- Flutter fork revision: `dbffa60d521e3c3a9580b47df00fcd4875d493a8`
-- Flutter fork framework version: `3.51.0-0.0.pre` (CI-local tag on that revision)
-- Prebuilt engine: `89573e968cbf3febdf4f07189cc2bef6cbef830b`
-- FVM: `4.2.0`
-- Runner: Ubuntu 26.04, x86_64
+uses the public Flutter GTK4 fork and precompiled engine artifacts. See the
+[Linux build workflow](../.github/workflows/build-linux-browser.yml) for
+the runner, SDK revisions, framework version and engine artifact ID.
 
 When updating the fork pin, update the framework version and engine artifact
 ID together. The local tag makes Flutter report an explicit framework version
 instead of inferring one from whatever tags the checkout has. The engine ID
 is a download key, not a Git commit; Flutter may warn that its commit date
 is unavailable. CI verifies the framework version and engine ID separately.
-
-Ubuntu 26.04 is a [supported GitHub-hosted runner label](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job).
-Some versions of actionlint still require ignoring its unknown-label warning
-for this runner when validating locally.
 
 No local Flutter/Servo/Surfman checkout is required on the runner. The package's
 Rust toolchain and public Servo/Surfman pins remain authoritative. Native build
@@ -65,8 +57,9 @@ libraries compatible with their build runner. The GTK3 example tries
 Build packages locally from existing release bundles:
 
 ```bash
-bash tools/build_browser_rpm.sh --gtk gtk3 --version 0.1.0
-bash tools/build_browser_deb.sh --gtk gtk4 --version 0.1.0
+version=$(awk '/^version:/ {print $2}' packages/flutter_servo/pubspec.yaml)
+bash tools/build_browser_rpm.sh --gtk gtk3 --version "$version"
+bash tools/build_browser_deb.sh --gtk gtk4 --version "$version"
 ```
 
 RPM packaging requires an x86_64 Linux host with `rpm` and `rpmbuild`. DEB
@@ -106,21 +99,19 @@ arbitrary sibling branches. Concurrent cold runs can each compile Servo.
 
 ## Dart Package Releases
 
-Use the same tested commit for all three tags. For 0.3.0:
+Use the same tested commit for all three tags. Replace `X.Y.Z` with the package version:
 
 1. Check the package version and changelog. Run `flutter pub publish --dry-run`
    in `packages/flutter_servo`. Review all warnings; the two exact Flutter Rust
    Bridge pins are intentional because the generated bridge needs a matching runtime.
-2. After Browser CI passes, push `native-v0.3.0`. Verify the three GitHub
+2. After Browser CI passes, push `native-vX.Y.Z`. Verify the three GitHub
    release archives and checksums, then build a clean consumer with the tag.
-3. Push `v0.3.0` for the browser bundles. Check the release jobs and assets.
-4. Push `dart-v0.3.0` last. The publish workflow checks the version and uses
+3. Push `vX.Y.Z` for the browser bundles. Check the release jobs and assets.
+4. Push `dart-vX.Y.Z` last. The publish workflow checks the version and uses
    the `pub.dev` environment and the `dart-v{{version}}` trusted publisher.
 
 The package builds Servo from source by default. Set `prebuilt_native_tag`
 to use a matching GitHub release without Cargo, as described in
 [Native Servo Builds](native-builds.md).
 
-Workflow files are in `.github/workflows/`; they run when this repository is
-hosted or mirrored on GitHub with Actions enabled. No remote workflow has been
-dispatched by adding these files locally.
+Workflows are defined in [`.github/workflows/`](../.github/workflows/).

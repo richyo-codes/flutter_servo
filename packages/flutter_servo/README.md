@@ -47,8 +47,8 @@ For local content, replace `FlutterServoSurface.url` with
 ## Android Servo Preview
 
 The source checkout supports `FlutterServoBackend.androidServo` for URLs and
-local HTML on ARM64 Android 10+. The example browser loaded remote pages on
-a Pixel 9 Pro. It requires the Servo AAR and Android compile SDK 37.2.
+local HTML on ARM64 Android 10+. It requires the Servo AAR and Android
+compile SDK 37.2.
 See [Android setup and limitations](https://github.com/richyo-codes/flutter_servo/blob/main/docs/android-servo.md)
 before enabling it. Use trusted content only; the preview cannot enforce
 host navigation policies.
@@ -65,15 +65,20 @@ Pass a `FlutterServoController` to a surface to load URLs or HTML, navigate
 back and forward, reload, or set desktop zoom. Use one controller per
 surface. Mobile WebViews can run independently with separate controllers.
 
-On desktop, mount one surface per engine. With 0.3.0 and its matching native
-library, `controller.selectTab(id)` switches between live tabs on that surface.
-The same release adds HTML dropdowns and image tooltips. See
+On desktop, mount one surface per engine.
+`controller.selectTab(id)` switches between live tabs on that surface.
+For HTML dropdowns and image tooltips, see
 [known issues](https://github.com/richyo-codes/flutter_servo/blob/main/docs/known-issues.md)
 for first-click and hover limitations.
 
 Set `onPickUploadFiles` to handle file inputs and `enableBeforeUnload: true`
 to confirm page-initiated navigation when Servo requests it. This does not
 protect host loads, closing tabs, or quitting the app.
+
+Desktop cookies and `localStorage` do not persist across app restarts by
+default. Use `allowNavigation` to intercept navigation. The desktop developer
+console is not a general JavaScript-to-Dart message channel.
+See [storage and page communication](https://github.com/richyo-codes/flutter_servo/blob/main/docs/backends.md#storage-and-page-communication).
 
 Building a kiosk? See [navigation restrictions and visitor data](https://github.com/richyo-codes/flutter_servo/blob/main/docs/kiosk.md)
 before enabling remote content. These controls require a matching native build
@@ -83,14 +88,14 @@ and are not a substitute for OS isolation or outbound network policy.
 
 To skip compiling Servo on Linux (x64 or ARM64) or Windows (x64), add this
 to your app's `pubspec.yaml`. Use the [native release](https://github.com/richyo-codes/flutter_servo/releases)
-matching your installed package. This example requires both the 0.3.0 package
-and its published native archives:
+matching your installed package. Replace `X.Y.Z` with the resolved
+package version from `pubspec.lock` after checking that the release exists:
 
 ```yaml
 hooks:
   user_defines:
     flutter_servo:
-      prebuilt_native_tag: native-v0.3.0
+      prebuilt_native_tag: native-vX.Y.Z
 ```
 
 The first build downloads Servo; later builds reuse it. Omit the setting to

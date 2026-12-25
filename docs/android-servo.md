@@ -1,9 +1,8 @@
 # Servo on Android
 
 The example browser has two Android builds. **WebView** is the default (API 24+).
-**Servo** is an opt-in ARM64 preview (Android 10/API 29+). The Servo browser
-rendered example.com and loaded a second address on a Pixel 9 Pro. The renderer
-reported Mali-G715 and OpenGL ES 3.2. This is not a claim of desktop parity.
+**Servo** is an opt-in ARM64 preview (Android 10/API 29+). On-device testing
+confirmed initial page rendering and navigation to a second URL.
 
 ## Try the browser
 
@@ -16,19 +15,20 @@ or build on Linux from the repository root:
 | `bash tools/build_android_debug.sh servo` | `servo-preview-arm64-debug.apk` |
 
 The Servo APK uses the same browser UI with a separate app ID ending in
-`.servopreview`. It starts at https://example.com. Older preview artifacts
-ran only the local counter. CI builds and inspects both APKs; it does not
+`.servopreview`. It starts at https://example.com. CI builds and inspects both APKs; it does not
 test on a device.
 
 ## Run from source
 
-Install Android compile SDK 37.2. The preview uses [upstream Servo 0.9.0](https://github.com/servo/servo/releases/tag/v0.9.0),
-not the patched desktop library. To launch on a connected ARM64 device:
+Install Android compile SDK 37.2. The preview uses an upstream Servo AAR,
+not the patched desktop library. For a connected ARM64 device, download the
+AAR specified in [the Android build script](../tools/build_android_debug.sh).
+Set `aar` to its absolute path. The build script verifies the SHA-256 checksum
+before building the preview:
 
 ```sh
-aar="$(mktemp -d)/servo-aarch64-android.aar"
-curl -fLsS https://github.com/servo/servo/releases/download/v0.9.0/servo-aarch64-android.aar -o "$aar"
-echo "a0d405b1a1eb008ce06b00d16ef9d1b459ab621bf0d5b564c9e079243b5736da  $aar" | sha256sum -c - || exit 1
+aar=/absolute/path/to/servo-aarch64-android.aar
+FLUTTER_SERVO_ANDROID_AAR="$aar" bash tools/build_android_debug.sh servo || exit 1
 cd packages/flutter_servo/example
 FLUTTER_SERVO_ANDROID_AAR="$aar" flutter run --dart-define=FLUTTER_SERVO_ANDROID=true
 ```

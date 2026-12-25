@@ -37,6 +37,13 @@ Desktop builds compile Servo from source by default. To skip that step,
 [use a precompiled library](docs/native-builds.md#precompiled-libraries)
 that matches your package version. The Android preview bundles a prebuilt Servo AAR.
 
+## Storage and Dart callbacks
+
+Desktop Servo uses session-only storage by default. Use `allowNavigation`
+to decide which pages can open. The desktop console supports JavaScript
+evaluation and logs, not a general page-to-Dart message channel.
+See [storage and page communication](docs/backends.md#storage-and-page-communication).
+
 ## Example Browser
 
 The [example browser](packages/flutter_servo/example) includes a bookmarks

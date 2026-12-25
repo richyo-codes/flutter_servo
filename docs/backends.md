@@ -14,7 +14,7 @@ report `unsupported-backend`; there is no silent engine substitution there.
 | Default engine | Servo | Android WebView or WKWebView |
 | Native build | Rust source or matching precompiled library | No Rust build |
 | Mounted surfaces | One per Flutter engine | Multiple with separate controllers |
-| Live tabs on one surface | `selectTab` in 0.3.0 | Use separate WebViews |
+| Live tabs on one surface | `selectTab` | Use separate WebViews |
 | Page zoom and proxy overrides | Supported | Not exposed by this package |
 | Page menus | Opt in with `enableContextMenu` | System menus |
 
@@ -58,7 +58,7 @@ settings to display.
 The static navigation API controls one active surface. To mount multiple
 mobile WebViews, give each its own `FlutterServoController` and navigate
 through those controllers. On desktop, switching tabs keeps pages alive
-but displays only one at a time. Use a matching 0.3.0 native library for
+but displays only one at a time. Use a matching native library for
 [desktop tabs](../packages/flutter_servo/example/README.md#desktop-tabs).
 
 ## Common behavior
@@ -68,6 +68,31 @@ support `FlutterServo.goBack()`, `goForward()`, and `reload()`. Changes to
 `reloadRevision` reload the supplied content. WebView reports started/complete/
 failed; it does not claim a first texture frame from a percentage progress event.
 Main-frame resource failures fail the load; subresource failures do not.
+
+## Storage and page communication
+
+**Do logins survive a restart?** Desktop Servo starts without a persistent
+profile directory. Cookies and `localStorage` can survive reloads in the same
+engine but are not restored after an app restart. There is no Dart API to
+choose a persistent profile. Android WebView and WKWebView use their own
+platform stores.
+
+Use `controller.clearCookies()` to clear the backend's cookie store, not just
+one tab. Desktop also supports `controller.clearSiteData(site)` for cookies
+and web storage. See [scope and limitations](kiosk.md#end-a-visitor-session).
+
+**Can Dart intercept navigation?** Pass `allowNavigation` to allow or block
+a navigation. Use `FlutterServoNavigationPolicy` for handoff to the host.
+This is not a network request filter. `onNavigationStateChanged` reports
+changes but cannot veto them. The Android Servo preview does not support
+host navigation policies. See [navigation examples](kiosk.md).
+
+**Can a page send messages to Dart?** The package does not expose a general
+JavaScript message channel or bind Dart functions to page globals. On desktop,
+`controller.evaluateInConsole()` runs JavaScript in the active tab with
+`onConsoleMessage` enabled. That callback receives results, exceptions and
+console output. Treat page output as untrusted, not as authorization to
+perform native actions.
 
 ## Differences
 
@@ -117,9 +142,8 @@ tests explicitly target Linux. These tests do not validate OS rendering or IME.
 
 ### Android example
 
-The example pins Gradle 9.5.0, Android Gradle Plugin 9.3.1, and Kotlin 2.4.20.
-These are the example's build settings, not requirements imposed on host apps.
-The app targets Java 17 bytecode. Use `flutter doctor -v` to check which JDK
+See the [example Android project](../packages/flutter_servo/example/android/)
+for Gradle, Android Gradle Plugin and Kotlin versions. The app targets Java 17 bytecode. Use `flutter doctor -v` to check which JDK
 and Android SDK Flutter is using.
 
 Run `./tools/test_android.sh` from the repository root to validate the responsive
