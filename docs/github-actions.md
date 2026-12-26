@@ -102,8 +102,7 @@ arbitrary sibling branches. Concurrent cold runs can each compile Servo.
 Use the same tested commit for all three tags. Replace `X.Y.Z` with the package version:
 
 1. Check the package version and changelog. Run `flutter pub publish --dry-run`
-   in `packages/flutter_servo`. Review all warnings; the two exact Flutter Rust
-   Bridge pins are intentional because the generated bridge needs a matching runtime.
+   in `packages/flutter_servo`. Review all warnings before tagging.
 2. After Browser CI passes, push `native-vX.Y.Z`. Verify the three GitHub
    release archives and checksums, then build a clean consumer with the tag.
 3. Push `vX.Y.Z` for the browser bundles. Check the release jobs and assets.

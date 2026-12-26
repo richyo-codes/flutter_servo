@@ -493,7 +493,10 @@ class _BrowserPageState extends State<BrowserPage> {
   final FocusNode _browserFocusNode = FocusNode();
   final Set<PhysicalKeyboardKey> _handledShortcutKeys = {};
 
-  late String _content = widget.initialUrl ?? FlutterServo.mvpInitialUrl();
+  static const _welcomeUrl =
+      'data:text/html;charset=utf-8,<html><body><h1>Hello from Servo</h1>'
+      '<p>Rendered inside Flutter.</p></body></html>';
+  late String _content = widget.initialUrl ?? _welcomeUrl;
   FlutterServoContentType _contentType = FlutterServoContentType.url;
   int _reloadRevision = 0;
   int get _zoomPercent => _zooms[_currentTab] ?? 100;

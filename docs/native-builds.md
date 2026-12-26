@@ -102,17 +102,13 @@ hooks:
       rust_release_line_tables: true
 ```
 
-## Bridge Bindings
+## Desktop bridge
 
-Generate Rust bridge bindings from the repository root:
+Dart sends commands over the `flutter_servo` method channel. The Linux and
+Windows plugins manage Flutter textures and call the Rust renderer through
+its C ABI in the same process. No Dart/Rust binding generation is needed.
 
-```bash
-./tools/rebuild_rust_bridge.sh
-```
-
-The script uses the repository-root `flutter_rust_bridge.yaml`. If working
-from `packages/flutter_servo/` (including in a standalone package checkout),
-run `flutter_rust_bridge_codegen generate` there instead. The package-local
-configuration targets the same bindings with paths relative to the package.
-Run only one of these entry points. Then rebuild and restart the app.
-See [Rust bridge troubleshooting](rust-bridge-sync.md) for stale bindings.
+The native assets hook uses `flutter_rust_bridge_hooks` for Cargo builds,
+including build locking and short Windows paths. After changing the C ABI,
+update both desktop plugins, rebuild the native library and restart the app.
+If using a precompiled archive, replace it or switch to a source build first.

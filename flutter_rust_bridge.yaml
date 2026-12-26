@@ -1,3 +1,0 @@
-rust_input: crate::api
-rust_root: packages/flutter_servo/rust/
-dart_output: packages/flutter_servo/lib/src/rust

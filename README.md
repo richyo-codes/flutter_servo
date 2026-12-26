@@ -70,4 +70,4 @@ flutter run -d linux
 - **Features:** [Tabs and shortcuts](packages/flutter_servo/example/README.md#desktop-tabs), [demos and accessibility](docs/embedding-demos.md), [kiosk controls and dialogs](docs/kiosk.md)
 - **Building:** [Linux and GTK4](docs/linux.md), [Linux ARM64](docs/linux-arm64.md), [Windows](docs/windows.md), [native libraries](docs/native-builds.md)
 - **Development:** [Startup and scrolling benchmarks](docs/startup-benchmark.md), [CI and releases](docs/github-actions.md)
-- **Troubleshooting:** [Known issues](docs/known-issues.md), [Rust bridge sync](docs/rust-bridge-sync.md)
+- **Troubleshooting:** [Known issues](docs/known-issues.md), [desktop bridge](docs/native-builds.md#desktop-bridge)

@@ -4,6 +4,8 @@ import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 import 'package:code_assets/code_assets.dart';
 import 'package:flutter_servo/src/prebuilt_native_assets.dart';
 
+const _servoAsset = 'flutter_servo.dart';
+
 void main(List<String> args) async {
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
@@ -76,6 +78,7 @@ void main(List<String> args) async {
       crate.resolve('rust-toolchain.toml'),
     ]);
     await FlutterRustBridgeNativeAssetsBuilder(
+      assetName: _servoAsset,
       cratePath: 'rust',
       extraCargoBuildArgs: !debugRust && lineTables == true
           ? const ['--config', 'profile.release.debug="line-tables-only"']
@@ -92,7 +95,7 @@ void main(List<String> args) async {
     if (input.config.code.targetOS == OS.windows) {
       // Follow the builder's actual output path (FRB shortens Windows paths).
       final rustAsset = output.build().assets.code.singleWhere(
-        (asset) => asset.id.endsWith('/src/rust/frb_generated.io.dart'),
+        (asset) => asset.id == 'package:${input.packageName}/$_servoAsset',
       );
       final profile = File.fromUri(rustAsset.file!).parent;
       await bundleWindowsAngle(profile, input.packageName, output);
@@ -115,7 +118,7 @@ void bundlePrebuilt(
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
-        name: index == 0 ? 'src/rust/frb_generated.io.dart' : name,
+        name: index == 0 ? _servoAsset : name,
         linkMode: DynamicLoadingBundled(),
         file: file.uri,
       ),

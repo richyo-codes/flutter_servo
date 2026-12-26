@@ -108,6 +108,6 @@ for offline setup and system requirements.
 - [Known issues and workarounds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/known-issues.md)
 - [Linux GTK3 and GTK4 builds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/linux.md)
 - [Windows setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/windows.md)
-- [Precompiled libraries, profiling, and bridge generation](https://github.com/richyo-codes/flutter_servo/blob/main/docs/native-builds.md)
+- [Precompiled libraries, profiling, and desktop bridge](https://github.com/richyo-codes/flutter_servo/blob/main/docs/native-builds.md)
 - [Example browser and screen-reader tests](https://github.com/richyo-codes/flutter_servo/blob/main/docs/embedding-demos.md)
 - [CI artifacts and Linux packages](https://github.com/richyo-codes/flutter_servo/blob/main/docs/github-actions.md)

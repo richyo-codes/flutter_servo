@@ -1,5 +1,8 @@
 ## Unreleased
 
+* **Breaking:** Remove the template helpers `FlutterServo.greet`,
+  `mvpInitialUrl` and `mvpInitialHtml`. Supply your own URL or HTML instead.
+
 * Add an opt-in Android ARM64 Servo backend and example browser build
   with HTTP(S), HTML, navigation, page events, touch and basic keyboard input.
   Android WebView remains the default.
