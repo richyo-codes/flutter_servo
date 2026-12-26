@@ -247,13 +247,13 @@ static void drain_burst() {
 }
 
 static void late_frame_release() {
-  auto* bridge = g_new0(RustRenderBridge, 1);
+  auto* bridge = new RustRenderBridge();
   bridge->handle = open_runtime(g_getenv("TEST_FRAME_RUNTIME"));
   g_assert_nonnull(bridge->handle);
   bridge->frame_free = resolve_symbol<FlutterServoFrameFreeFn>(
       bridge->handle, "release_frame");
   g_assert_nonnull(bridge->frame_free);
-  bridge->session_render_frame = [](void* session, uint32_t, uint32_t,
+  bridge->render_frame = [](void* session, uint32_t, uint32_t,
                                     const uint8_t** pixels, size_t* size) {
     static const uint8_t rgba[4] = {};
     *pixels = rgba;

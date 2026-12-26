@@ -277,14 +277,14 @@ static bool render_texture(FlutterServoPlugin* self) {
                                          self->display_scale, self->page_zoom);
     const uint32_t width = servo_texture_get_width(self->texture);
     const uint32_t height = servo_texture_get_height(self->texture);
-    const auto path = servo_desktop::SelectFrame(
+    const auto path = flutter_servo::SelectFrame(
         servo_texture_wants_shared_frame(self->texture) &&
             rust_render_bridge_supports_paint(self->rust_render_bridge),
         [&] { return rust_render_bridge_paint(self->rust_render_bridge,
                                               self->session, width, height); },
         [&] { return servo_texture_publish_current_frame(self->texture); });
-    rendered = path == servo_desktop::FramePath::Shared;
-    const bool use_cpu = path == servo_desktop::FramePath::Cpu;
+    rendered = path == flutter_servo::FramePath::Shared;
+    const bool use_cpu = path == flutter_servo::FramePath::Cpu;
     if (use_cpu && rust_render_bridge_supports_owned_frames(self->rust_render_bridge)) {
       GBytes* frame = rust_render_bridge_render_frame(
           self->rust_render_bridge, self->session, width, height);
@@ -360,7 +360,7 @@ static bool parse_size_args(FlMethodCall* method_call,
 
   const int64_t width = fl_value_get_int(width_value);
   const int64_t height = fl_value_get_int(height_value);
-  if (!servo_desktop::ValidSize(width, height)) return false;
+  if (!flutter_servo::ValidSize(width, height)) return false;
   if (fl_value_get_length(args) == 4) {
     FlValue* scale_value = fl_value_get_list_value(args, 2);
     FlValue* zoom_value = fl_value_get_list_value(args, 3);
@@ -368,7 +368,7 @@ static bool parse_size_args(FlMethodCall* method_call,
         fl_value_get_type(zoom_value) != FL_VALUE_TYPE_FLOAT) return false;
     const double scale = fl_value_get_float(scale_value);
     const double zoom = fl_value_get_float(zoom_value);
-    if (!servo_desktop::ValidScale(scale, zoom))
+    if (!flutter_servo::ValidScale(scale, zoom))
       return false;
     self->display_scale = scale;
     self->page_zoom = zoom;

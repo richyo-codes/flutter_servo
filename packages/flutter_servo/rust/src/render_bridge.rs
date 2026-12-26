@@ -832,7 +832,7 @@ impl ServoRenderSession {
     /// Whether this session renders through the hardware GPU context and can
     /// therefore export a shareable texture handle.
     fn shared_texture_supported(&self) -> bool {
-        self.gpu_context.is_some()
+        cfg!(windows) && self.gpu_context.is_some()
     }
 
     /// The cached DXGI share handle and size of the current rendered frame, or

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace servo_desktop {
+namespace flutter_servo {
 inline bool ValidSize(int64_t width, int64_t height) {
   return width > 0 && width <= 16384 && height > 0 && height <= 16384 &&
          width * height <= 64 * 1024 * 1024;
@@ -21,4 +21,4 @@ FramePath SelectFrame(bool shared, Paint paint, Publish publish) {
   if (!paint()) return FramePath::Waiting;
   return publish() ? FramePath::Shared : FramePath::Cpu;
 }
-}  // namespace servo_desktop
+}  // namespace flutter_servo

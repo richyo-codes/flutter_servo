@@ -4,7 +4,7 @@
 #include <mutex>
 #include <utility>
 
-namespace servo_desktop {
+namespace flutter_servo {
 // Publisher ownership and raster ownership are independent. Clearing or
 // replacing the published frame must not invalidate an acquired frame.
 template <typename Frame>
@@ -24,4 +24,4 @@ class FrameMailbox {
   mutable std::mutex mutex_;
   std::shared_ptr<const Frame> frame_;
 };
-}  // namespace servo_desktop
+}  // namespace flutter_servo

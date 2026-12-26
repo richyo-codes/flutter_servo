@@ -94,7 +94,7 @@ struct SharedTextureState {
     FlutterDesktopGpuSurfaceDescriptor descriptor{};
     Microsoft::WRL::ComPtr<ID3D11Texture2D> resource;
   };
-  servo_desktop::FrameMailbox<Frame> frames;
+  flutter_servo::FrameMailbox<Frame> frames;
   // Raster-thread-only lease. The engine reads descriptor fields even after
   // invoking release_callback, so keep both metadata and resource until the
   // next acquisition (or texture unregistration).
@@ -115,7 +115,7 @@ struct SharedTextureState {
   }
 
   bool Publish(size_t handle, uint32_t width, uint32_t height) {
-    if (!handle || !servo_desktop::ValidSize(width, height))
+    if (!handle || !flutter_servo::ValidSize(width, height))
       return false;
     const auto previous = frames.Acquire();
     if (previous && previous->descriptor.handle == reinterpret_cast<void *>(handle) &&
@@ -338,7 +338,7 @@ private:
   }
 
   bool PublishFrame() {
-    const auto path = servo_desktop::SelectFrame(
+    const auto path = flutter_servo::SelectFrame(
         shared_state_ != nullptr,
         [&] { return bridge_->session_render_shared(session_, width_, height_); },
         [&] {
@@ -347,9 +347,9 @@ private:
           return bridge_->session_shared_texture_info(session_, &handle, &w, &h) &&
                  shared_state_->Publish(handle, w, h);
         });
-    if (path == servo_desktop::FramePath::Waiting)
+    if (path == flutter_servo::FramePath::Waiting)
       return false;
-    if (path == servo_desktop::FramePath::Shared)
+    if (path == flutter_servo::FramePath::Shared)
       return true;
     if (shared_state_ && !RegisterCpuTexture())
       return false;
@@ -430,7 +430,7 @@ private:
     if (method == "createTexture" || method == "resizeTexture") {
       int32_t width = 0, height = 0;
       if (!list || (list->size() != 2 && list->size() != 4) || !Integer((*list)[0], width) ||
-          !Integer((*list)[1], height) || !servo_desktop::ValidSize(width, height)) {
+          !Integer((*list)[1], height) || !flutter_servo::ValidSize(width, height)) {
         invalid();
         return;
       }
@@ -442,7 +442,7 @@ private:
       if (list->size() == 4) {
         const auto *scale = std::get_if<double>(&(*list)[2]);
         const auto *zoom = std::get_if<double>(&(*list)[3]);
-        if (!scale || !zoom || !servo_desktop::ValidScale(*scale, *zoom)) {
+        if (!scale || !zoom || !flutter_servo::ValidScale(*scale, *zoom)) {
           invalid();
           return;
         }

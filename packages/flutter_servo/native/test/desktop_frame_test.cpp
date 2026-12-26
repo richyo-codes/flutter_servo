@@ -13,7 +13,7 @@ struct OwnedFrame {
 };
 
 static void TestMailbox() {
-  servo_desktop::FrameMailbox<OwnedFrame> mailbox;
+  flutter_servo::FrameMailbox<OwnedFrame> mailbox;
   assert(!mailbox.Acquire());
   auto resource = std::make_shared<int>(42);
   std::weak_ptr<int> weak = resource;
@@ -48,7 +48,7 @@ static void TestMailbox() {
 
 int main() {
   TestMailbox();
-  using namespace servo_desktop;
+  using namespace flutter_servo;
   assert(ValidSize(16384, 4096));
   assert(!ValidSize(16384, 4097));
   assert(!ValidSize(INT64_MAX, INT64_MAX));
