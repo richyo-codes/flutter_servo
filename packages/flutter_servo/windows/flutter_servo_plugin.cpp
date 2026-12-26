@@ -18,6 +18,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include "rust_bridge.h"
+#include "pixel_texture.h"
 
 namespace flutter_servo {
 namespace {
@@ -41,52 +42,11 @@ bool Integer(const Value &value, int32_t &result) {
   return false;
 }
 
-struct Frame {
-  std::shared_ptr<RustBridge> bridge;
-  void *handle = nullptr;
-  const uint8_t *pixels = nullptr;
-  size_t width = 0;
-  size_t height = 0;
-  ~Frame() {
-    if (handle)
-      bridge->frame_free(handle);
-  }
-};
-
-struct TextureState {
-  std::mutex mutex;
-  std::shared_ptr<Frame> frame;
-  const bool trace_startup = [] {
-    wchar_t value[2] = {};
-    return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
-           value[0] == L'1';
-  }();
-  bool traced_publish = false;
-  bool traced_acquire = false;
-
-  const FlutterDesktopPixelBuffer *Acquire() {
-    struct Lease {
-      std::shared_ptr<Frame> frame;
-      FlutterDesktopPixelBuffer buffer;
-    };
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!frame)
-      return nullptr;
-    auto *lease = new Lease{frame, {}};
-    lease->buffer.buffer = frame->pixels;
-    lease->buffer.width = frame->width;
-    lease->buffer.height = frame->height;
-    lease->buffer.release_callback = [](void *context) {
-      delete static_cast<Lease *>(context);
-    };
-    lease->buffer.release_context = lease;
-    if (trace_startup && !traced_acquire) {
-      traced_acquire = true;
-      std::fputs("servo-startup texture_acquired upload\n", stderr);
-    }
-    return &lease->buffer;
-  }
-};
+bool TraceStartup() {
+  wchar_t value[2] = {};
+  return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
+         value[0] == L'1';
+}
 
 // Each publication owns an imported D3D resource, not just a borrowed handle.
 struct SharedTextureState {
@@ -144,11 +104,7 @@ struct SharedTextureState {
 
   void Clear() { frames.Publish(nullptr); }
 
-  const bool trace_startup = [] {
-    wchar_t value[2] = {};
-    return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
-           value[0] == L'1';
-  }();
+  const bool trace_startup = TraceStartup();
   bool traced_acquire = false;
 
   const FlutterDesktopGpuSurfaceDescriptor *Obtain() {
@@ -353,7 +309,7 @@ private:
       return true;
     if (shared_state_ && !RegisterCpuTexture())
       return false;
-    auto frame = std::make_shared<Frame>();
+    auto frame = std::make_shared<PixelFrame>();
     frame->bridge = bridge_;
     frame->width = width_;
     frame->height = height_;
@@ -363,8 +319,7 @@ private:
     if (!frame->handle || !frame->pixels ||
         length != static_cast<size_t>(width_) * height_ * 4)
       return false;
-    std::lock_guard<std::mutex> lock(state_->mutex);
-    state_->frame = std::move(frame);
+    state_->frames.Publish(std::move(frame));
     return true;
   }
 
@@ -695,7 +650,7 @@ private:
   flutter::PluginRegistrarWindows *registrar_;
   std::unique_ptr<flutter::MethodChannel<Value>> channel_;
   std::shared_ptr<RustBridge> bridge_ = std::make_shared<RustBridge>();
-  std::shared_ptr<TextureState> state_ = std::make_shared<TextureState>();
+  std::shared_ptr<PixelTextureState> state_ = std::make_shared<PixelTextureState>(TraceStartup());
   std::shared_ptr<SharedTextureState> shared_state_;
   std::shared_ptr<flutter::TextureVariant> texture_;
   void *session_ = nullptr;
