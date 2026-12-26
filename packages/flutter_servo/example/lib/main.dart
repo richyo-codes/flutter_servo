@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -48,13 +49,16 @@ Future<void> main() async {
       : Platform.isAndroid && androidServo
       ? 'https://example.com'
       : null;
-  runApp(ServoBrowserApp(initialUrl: initialUrl));
+  runApp(
+    ServoBrowserApp(initialUrl: initialUrl, deferChrome: Platform.isWindows),
+  );
 }
 
 class ServoBrowserApp extends StatelessWidget {
-  const ServoBrowserApp({super.key, this.initialUrl});
+  const ServoBrowserApp({super.key, this.initialUrl, this.deferChrome = false});
 
   final String? initialUrl;
+  final bool deferChrome;
 
   @override
   Widget build(BuildContext context) {
@@ -91,15 +95,16 @@ class ServoBrowserApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: BrowserPage(initialUrl: initialUrl),
+      home: BrowserPage(initialUrl: initialUrl, deferChrome: deferChrome),
     );
   }
 }
 
 class BrowserPage extends StatefulWidget {
-  const BrowserPage({super.key, this.initialUrl});
+  const BrowserPage({super.key, this.initialUrl, this.deferChrome = false});
 
   final String? initialUrl;
+  final bool deferChrome;
 
   @override
   State<BrowserPage> createState() => _BrowserPageState();
@@ -508,11 +513,9 @@ class _BrowserPageState extends State<BrowserPage> {
   _ViewportMode _viewportMode = _ViewportMode.desktop;
   List<String> _bookmarks = const [];
   BrowserPanel? _panel;
-  // Progressive UI: render the Servo surface first and defer the browser
-  // chrome until after the first texture frame rasterizes, so the first
-  // frame compiles far fewer shaders (Windows startup is raster-bound).
   final GlobalKey _viewportKey = GlobalKey(debugLabel: 'servo-viewport');
-  bool _deferChrome = true;
+  late bool _deferChrome;
+  Timer? _chromeTimer;
 
   void _togglePanel(BrowserPanel panel) {
     setState(() => _panel = _panel == panel ? null : panel);
@@ -529,15 +532,18 @@ class _BrowserPageState extends State<BrowserPage> {
     _addresses[_currentTab] = _content;
     FocusManager.instance.addEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _bookmarksReady = _loadBookmarks();
-    // Reveal the browser chrome once the first Servo texture frame has had
-    // time to rasterize on its own (see _deferChrome).
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _deferChrome = false);
-    });
+    // Only the Windows launcher defers first-frame toolbar shader compilation.
+    _deferChrome = widget.deferChrome;
+    if (_deferChrome) {
+      _chromeTimer = Timer(const Duration(milliseconds: 500), () {
+        setState(() => _deferChrome = false);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _chromeTimer?.cancel();
     FocusManager.instance.removeEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _browserFocusNode.dispose();
     for (final log in _consoles.values) {
@@ -987,28 +993,28 @@ class _BrowserPageState extends State<BrowserPage> {
                     }),
                   ),
                 if (!_deferChrome)
-                _BrowserToolbar(
-                  addressController: _addressController,
-                  onEdit: (text) => _drafts[_currentTab] = text,
-                  zoom: _zoomPercent,
-                  onResetZoom: () => _setZoom(100),
-                  addressFocusNode: _addressFocusNode,
-                  canGoBack: _canGoBack,
-                  canGoForward: _canGoForward,
-                  isLoading: _isLoading,
-                  bookmarks: _bookmarks,
-                  currentBookmark: _bookmarkableAddress,
-                  bookmarkUpdateInFlight: _bookmarkUpdateInFlight,
-                  viewportMode: _viewportMode,
-                  onBack: _goBack,
-                  onForward: _goForward,
-                  onReload: _reload,
-                  onToggleBookmark: _toggleBookmark,
-                  panel: _panel,
-                  onPanel: _togglePanel,
-                  onSubmit: _navigate,
-                  onViewportModeChanged: _setViewportMode,
-                ),
+                  _BrowserToolbar(
+                    addressController: _addressController,
+                    onEdit: (text) => _drafts[_currentTab] = text,
+                    zoom: _zoomPercent,
+                    onResetZoom: () => _setZoom(100),
+                    addressFocusNode: _addressFocusNode,
+                    canGoBack: _canGoBack,
+                    canGoForward: _canGoForward,
+                    isLoading: _isLoading,
+                    bookmarks: _bookmarks,
+                    currentBookmark: _bookmarkableAddress,
+                    bookmarkUpdateInFlight: _bookmarkUpdateInFlight,
+                    viewportMode: _viewportMode,
+                    onBack: _goBack,
+                    onForward: _goForward,
+                    onReload: _reload,
+                    onToggleBookmark: _toggleBookmark,
+                    panel: _panel,
+                    onPanel: _togglePanel,
+                    onSubmit: _navigate,
+                    onViewportModeChanged: _setViewportMode,
+                  ),
                 Expanded(
                   child: BrowserWorkspace(
                     panel: _panel,
