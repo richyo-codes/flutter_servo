@@ -37,6 +37,11 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      - name: Test desktop frame policy
+        shell: cmd
+        run: |
+          cl /EHsc /std:c++17 /W4 /WX packages\flutter_servo\native\test\desktop_frame_test.cpp
+          desktop_frame_test.exe
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

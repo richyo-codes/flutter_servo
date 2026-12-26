@@ -38,6 +38,10 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ inputs.checkout_ref }}
+      - name: Test desktop frame policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror packages/flutter_servo/native/test/desktop_frame_test.cpp -o "$RUNNER_TEMP/frame_test"
+          "$RUNNER_TEMP/frame_test"
 
       - name: Compute artifact version
         shell: bash
