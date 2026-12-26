@@ -75,7 +75,12 @@ def measure(bundle, url, timeout, load_wait):
     transfer = "unknown"
     deadline = time.monotonic() + timeout
     try:
-        while "texture_acquired" not in marks or "load_complete" not in marks:
+        # Windows can acquire the texture before the runner shows its window.
+        # Keep reading until the shell marker arrives or the load deadline expires.
+        expected = {"texture_acquired", "load_complete"}
+        if os.name == "nt":
+            expected.add("flutter_shell_frame")
+        while not expected.issubset(marks):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
