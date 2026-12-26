@@ -1,6 +1,16 @@
 name: macOS Servo
 
 on:
+  # Keep experimental checks independent of Browser CI and Browser Release.
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: &macos_paths
+      - '.github/workflows/macos.yml'
+      - 'packages/flutter_servo/macos/**'
+      - 'packages/flutter_servo/native/**'
+      - 'tools/test_macos_texture.sh'
+      - 'tools/desktop_session_probe.cpp'
   workflow_dispatch:
     inputs:
       build_servo:
@@ -8,12 +18,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    paths:
-      - '.github/workflows/macos.yml'
-      - 'packages/flutter_servo/macos/**'
-      - 'packages/flutter_servo/native/**'
-      - 'tools/test_macos_texture.sh'
-      - 'tools/desktop_session_probe.cpp'
+    paths: *macos_paths
 
 permissions:
   contents: read
@@ -38,11 +43,11 @@ jobs:
       - name: Compile the desktop session probe
         run: xcrun clang++ -std=c++17 -Wall -Wextra -Werror tools/desktop_session_probe.cpp -o "$RUNNER_TEMP/desktop_session_probe"
       - uses: astral-sh/setup-uv@v7
-        if: inputs.build_servo
+        if: &full_build inputs.build_servo || (github.event_name == 'push' && github.ref_type == 'tag')
         with:
           enable-cache: false
       - name: Build a disposable Flutter host
-        if: inputs.build_servo
+        if: *full_build
         env:
           CARGO_BUILD_JOBS: 2
           CARGO_INCREMENTAL: 0
@@ -53,7 +58,7 @@ jobs:
           flutter pub add "flutter_servo:{path: $GITHUB_WORKSPACE/packages/flutter_servo}"
           flutter build macos --debug
       - name: Verify bundled Servo through the public ABI
-        if: inputs.build_servo
+        if: *full_build
         timeout-minutes: 2
         run: |
           frameworks="$RUNNER_TEMP/servo_smoke/build/macos/Build/Products/Debug/servo_smoke.app/Contents/Frameworks"

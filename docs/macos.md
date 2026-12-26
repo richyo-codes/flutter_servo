@@ -9,8 +9,8 @@ Servo from source; there is no precompiled macOS archive.
 - The [native probes](../tools/macos/README.md) check the Rust library and
   rendered pixels without Flutter.
 - The **macOS Servo** workflow compiles the adapter and tests Core Video
-  pixel conversion and buffer ownership. A manual run with `build_servo`
-  enabled also builds a disposable Flutter app and probes its packaged Rust
+  pixel conversion and buffer ownership. A `v*` tag push or a manual run with
+  `build_servo` enabled also builds a disposable Flutter app and probes its packaged Rust
   framework. It does not launch the app.
 - The manual check below exercises the Flutter texture, input and window
   lifecycle on a Mac.

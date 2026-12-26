@@ -12,6 +12,12 @@ the run's **Artifacts** section and are retained for 14 days.
 The native archives are also available to embedders in the **Browser CI** run.
 Use **Servo Native Assets** for a standalone manual build or a `native-v*` tag.
 
+**macOS Servo** runs separately on relevant pull requests and pushes to
+`main`. A `v*` tag also builds a disposable macOS app and probes its packaged
+Servo framework. Failures appear in the macOS workflow only. Browser CI and
+release publishing do not wait for it, and no macOS artifact is published.
+Keep this check optional in branch protection while macOS is experimental.
+
 **Android Debug APKs** runs independently on Android, shared Dart, and example
 changes or by manual dispatch. Its artifacts are available for 14 days:
 

@@ -42,7 +42,7 @@ Platform tests cover the parts the common probe cannot exercise:
 - Windows: `windows/test/servo_texture_test.cpp` checks CPU buffer releases out of order after resize and teardown. The browser workflow also runs `windows/test/dxgi_frame_test.cpp` on two WARP devices to check keyed mutex handoff, frame ownership and vertical orientation. Neither test checks [on-screen presentation](windows.md#frame-delivery).
 - macOS: `bash tools/test_macos_texture.sh` uses the SDK at `FLUTTER_ROOT` after `flutter precache --macos`. It compiles the plugin and checks BGRA conversion, row padding, rejected frames and retained Core Video buffers without building Servo.
 
-The **macOS Servo** workflow runs the lightweight tests on relevant PRs.
-Select `build_servo` on a manual run to build a disposable Flutter host and
+The **macOS Servo** workflow runs lightweight tests on relevant PRs and
+pushes to `main`. Version tags and manual runs with `build_servo` build a Flutter host and
 probe the packaged framework. This checks packaging, not on-screen presentation;
 follow the [macOS smoke test](macos.md) to verify the UI.
