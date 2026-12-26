@@ -52,13 +52,15 @@ struct ServoApi {
 
   template <typename Lookup>
   const char* LoadSymbols(Lookup lookup, bool legacy_linux = false) {
-#define RESOLVE(field, symbol, required)                                    \
-    do {                                                                    \
-      const auto address = lookup("flutter_servo_" symbol);                   \
-      static_assert(sizeof(field) == sizeof(address), "invalid ABI");        \
-      std::memcpy(&field, &address, sizeof(field));                          \
-      if ((required) && !field) return "flutter_servo_" symbol;              \
-    } while (false)
+    const auto resolve = [&](auto& field, const char* name, bool required) {
+      const auto address = lookup(name);
+      static_assert(sizeof(field) == sizeof(address), "invalid ABI");
+      std::memcpy(&field, &address, sizeof(field));
+      return !required || field != nullptr;
+    };
+#define RESOLVE(field, symbol, required)                    \
+    if (!resolve(field, "flutter_servo_" symbol, required)) \
+      return "flutter_servo_" symbol
     RESOLVE(session_new, "session_new", true);
     RESOLVE(session_free, "session_free", true);
     RESOLVE(set_url, "session_set_url", true);
