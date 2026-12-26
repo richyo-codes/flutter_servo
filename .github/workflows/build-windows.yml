@@ -81,6 +81,13 @@ jobs:
         env:
           REUSE_NATIVE_ASSETS: ${{ inputs.reuse_native_assets }}
         run: ./tools/build_windows.ps1 -Configuration Release -Probe -Prebuilt:($env:REUSE_NATIVE_ASSETS -eq 'true')
+      - name: Test keyed DXGI handoff with WARP
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          cl /EHsc /std:c++17 /W4 /WX /UNDEBUG packages\flutter_servo\windows\test\dxgi_frame_test.cpp d3d11.lib
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\dxgi_frame_test.exe
       - name: Test Windows pixel texture lifetime
         shell: pwsh
         run: |

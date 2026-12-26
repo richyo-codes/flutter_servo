@@ -19,6 +19,7 @@
 #include <wrl/client.h>
 #include "rust_bridge.h"
 #include "pixel_texture.h"
+#include "dxgi_frame.h"
 
 namespace flutter_servo {
 namespace {
@@ -48,11 +49,11 @@ bool TraceStartup() {
          value[0] == L'1';
 }
 
-// Each publication owns an imported D3D resource, not just a borrowed handle.
+// Each publication owns a D3D snapshot, never Servo's borrowed render target.
 struct SharedTextureState {
   struct Frame {
     FlutterDesktopGpuSurfaceDescriptor descriptor{};
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> resource;
+    DxgiFrame snapshot;
   };
   flutter_servo::FrameMailbox<Frame> frames;
   // Raster-thread-only lease. The engine reads descriptor fields even after
@@ -74,45 +75,23 @@ struct SharedTextureState {
     return state;
   }
 
-  bool Publish(size_t handle, uint32_t width, uint32_t height) {
-    if (!handle || !flutter_servo::ValidSize(width, height))
-      return false;
-    const auto previous = frames.Acquire();
-    if (previous && previous->descriptor.handle == reinterpret_cast<void *>(handle) &&
-        previous->descriptor.width == width && previous->descriptor.height == height)
-      return true;
+  bool Publish(const ServoApi& api, void* session, uint32_t width, uint32_t height) {
     auto frame = std::make_shared<Frame>();
-    const HRESULT hr = device->OpenSharedResource(
-        reinterpret_cast<HANDLE>(handle), __uuidof(ID3D11Texture2D),
-        reinterpret_cast<void **>(frame->resource.GetAddressOf()));
-    if (FAILED(hr)) {
-      std::fprintf(stderr, "flutter_servo: OpenSharedResource failed (0x%08lx)\n",
-                   static_cast<unsigned long>(hr));
+    struct Transfer {
+      ID3D11Device* device;
+      DxgiFrame* snapshot;
+      uint32_t width, height;
+    } transfer{device.Get(), &frame->snapshot, width, height};
+    const auto copy = [](void* data, size_t handle, uint32_t w, uint32_t h) {
+      const auto& target = *static_cast<Transfer*>(data);
+      return w == target.width && h == target.height &&
+             target.snapshot->Copy(target.device, reinterpret_cast<HANDLE>(handle), w, h);
+    };
+    if (!api.session_copy_shared_frame(session, copy, &transfer))
       return false;
-    }
-    D3D11_TEXTURE2D_DESC description{};
-    frame->resource->GetDesc(&description);
-    if (trace_startup) {
-      std::fprintf(stderr,
-                   "flutter_servo: DXGI import %ux%u format=%u flags=0x%x samples=%u\n",
-                   description.Width, description.Height,
-                   static_cast<unsigned>(description.Format), description.MiscFlags,
-                   description.SampleDesc.Count);
-    }
-    // Surfman holds the mutex until unbind. Flutter cannot sample this
-    // surface while it remains bound as Servo's render target.
-    if (description.MiscFlags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) {
-      std::fputs("flutter_servo: DXGI keyed mutex requires an explicit handoff\n",
-                 stderr);
-      return false;
-    }
-    if (description.Width != width || description.Height != height ||
-        description.SampleDesc.Count != 1 ||
-        description.Format != DXGI_FORMAT_B8G8R8A8_UNORM)
-      return false;
-    auto &descriptor = frame->descriptor;
+    auto& descriptor = frame->descriptor;
     descriptor.struct_size = sizeof(descriptor);
-    descriptor.handle = reinterpret_cast<void *>(handle);
+    descriptor.handle = frame->snapshot.handle;
     descriptor.width = descriptor.visible_width = width;
     descriptor.height = descriptor.visible_height = height;
     descriptor.format = kFlutterDesktopPixelFormatBGRA8888;
@@ -315,12 +294,7 @@ private:
     const auto path = flutter_servo::SelectFrame(
         shared_state_ != nullptr,
         [&] { return bridge_->session_render_shared(session_, width_, height_); },
-        [&] {
-          size_t handle = 0;
-          uint32_t w = 0, h = 0;
-          return bridge_->session_shared_texture_info(session_, &handle, &w, &h) &&
-                 shared_state_->Publish(handle, w, h);
-        });
+        [&] { return shared_state_->Publish(*bridge_, session_, width_, height_); });
     if (path == flutter_servo::FramePath::Waiting)
       return false;
     if (path == flutter_servo::FramePath::Shared)
@@ -354,7 +328,7 @@ private:
     if ((bridge_->poll(session_) || force) && PublishFrame()) {
       if (state_->trace_startup && !state_->traced_publish) {
         state_->traced_publish = true;
-        std::fputs(shared_state_ ? "servo-startup texture_published shared\n"
+        std::fputs(shared_state_ ? "servo-startup texture_published shared gpu-copy\n"
                                  : "servo-startup texture_published\n", stderr);
       }
       registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
@@ -440,9 +414,13 @@ private:
           result->Error("session-create-failed", error);
           return;
         }
+        if (requested && !bridge_->session_copy_shared_frame) {
+          std::fputs("flutter_servo: Rust DLL lacks GPU copy support; using CPU upload\n",
+                     stderr);
+        }
         if (requested && bridge_->session_shared_texture_supported &&
             bridge_->session_shared_texture_supported(session_) &&
-            bridge_->session_render_shared && bridge_->session_shared_texture_info) {
+            bridge_->session_render_shared && bridge_->session_copy_shared_frame) {
           shared_state_ = SharedTextureState::Create(registrar_);
         }
         if (shared_state_) {

@@ -20,6 +20,9 @@ static void TestAbiContract() {
   excluded = "flutter_servo_session_render_shared";
   assert(!api.LoadSymbols(lookup));
   assert(!api.session_render_shared);
+  excluded = "flutter_servo_session_copy_shared_frame";
+  assert(!api.LoadSymbols(lookup));
+  assert(!api.session_copy_shared_frame && api.render_frame);
   excluded = "flutter_servo_session_render_frame";
   const char* missing = api.LoadSymbols(lookup);
   assert(missing && std::strcmp(missing, excluded) == 0);

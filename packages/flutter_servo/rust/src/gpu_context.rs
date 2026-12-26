@@ -125,6 +125,27 @@ impl GpuContext {
         })
     }
 
+    // The host callback must finish using the borrowed surface synchronously.
+    // Surfman's ANGLE backend releases/acquires key 0 on unbind/bind.
+    #[cfg(any(windows, test))]
+    pub(crate) fn with_unbound_frame(&self, copy: impl FnOnce(usize, u32, u32) -> bool) -> bool {
+        let Some((handle, width, height)) = self.cached_shared_texture() else {
+            return false;
+        };
+        let mut owner = self.owner.borrow_mut();
+        let ContextOwner { device, context } = &mut *owner;
+        let Ok(Some(surface)) = device.unbind_surface_from_context(context) else {
+            return false;
+        };
+        let copied = copy(handle, width, height);
+        if let Err((error, mut surface)) = device.bind_surface_to_context(context, surface) {
+            eprintln!("flutter_servo: cannot rebind GPU surface: {error:?}");
+            let _ = device.destroy_surface(context, &mut surface);
+            return false;
+        }
+        device.make_context_current(context).is_ok() && copied
+    }
+
     /// The cached DXGI share handle and size of the offscreen render target, or
     /// `None` when no shareable surface is bound. Safe to call from any thread.
     /// On non-Windows platforms the handle is never cached, so this is always

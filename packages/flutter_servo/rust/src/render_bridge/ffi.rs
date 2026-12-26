@@ -843,6 +843,25 @@ pub unsafe extern "C" fn flutter_servo_session_render_shared(
     guard("render shared", false, || session.render_shared(&size))
 }
 
+/// Temporarily release Surfman's ownership for a synchronous GPU copy.
+/// The callback must not reenter Servo, unwind, or retain the source handle.
+#[cfg(any(windows, test))]
+#[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_copy_shared_frame(
+    session: *const c_void,
+    copy: Option<extern "C" fn(*mut c_void, usize, u32, u32) -> bool>,
+    target: *mut c_void,
+) -> bool {
+    let (Some(session), Some(copy)) = (session.cast::<ServoRenderSession>().as_ref(), copy) else {
+        return false;
+    };
+    guard("copy shared frame", false, || {
+        session.gpu_context.as_ref().is_some_and(|gpu| {
+            gpu.with_unbound_frame(|handle, width, height| copy(target, handle, width, height))
+        })
+    })
+}
+
 /// The cached DXGI share handle and size of the most recent frame produced by
 /// `flutter_servo_session_render_shared`. Returns false and leaves the out
 /// parameters untouched when no shareable surface is bound.

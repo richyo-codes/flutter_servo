@@ -16,14 +16,14 @@ If the page is black, restart with `$env:FLUTTER_SERVO_DXGI = '0'` to keep
 hardware rendering but transfer pixels through the CPU. A trace showing
 `texture_acquired shared` confirms descriptor delivery, not visible pixels.
 
-If Servo paints but cannot export a usable handle, the plugin switches to a CPU
-texture. This includes keyed-mutex surfaces that Servo still owns while
-rendering. Waiting for a page to paint does not trigger a switch. An import
-failure inside Flutter is not detected by this fallback. Published descriptors
-retain an imported D3D resource across resize and shutdown, independently of
-Servo's surface ownership. The ownership policy has native regression tests;
-actual D3D import, cross-context synchronization and resize/shutdown behaviour
-still need Windows hardware testing.
+The experimental path unbinds Servo's surface, copies it on the GPU into a
+separate texture, then rebinds the original before publishing the copy.
+`texture_published shared gpu-copy` identifies this path. It avoids CPU
+readback but waits for GPU completion and is not zero-copy. Use a matching
+Rust source build: older DLLs without the copy callback use CPU upload.
+Copy failures also use CPU upload, but Flutter-side import failures cannot
+be detected by this fallback. Verify visible pixels, resize and shutdown on
+Windows hardware before relying on it.
 
 ## Slow first window on Windows with Impeller
 

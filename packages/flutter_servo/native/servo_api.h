@@ -39,11 +39,13 @@ struct ServoApi {
   char *(*take_control_event)(void *) = nullptr;
   void (*control_event_free)(char *) = nullptr;
   bool (*control_response)(void *, const char *) = nullptr;
-  // Optional zero-copy GPU shared-texture path (Windows/D3D11). Left null when
+  // Optional GPU shared-texture path (Windows/D3D11). Left null when
   // the loaded library predates these exports; the plugin then falls back to
   // CPU pixel readback via render_frame.
   bool (*session_shared_texture_supported)(void *) = nullptr;
   bool (*session_render_shared)(void *, uint32_t, uint32_t) = nullptr;
+  using CopySharedFrame = bool (*)(void*, size_t, uint32_t, uint32_t);
+  bool (*session_copy_shared_frame)(const void*, CopySharedFrame, void*) = nullptr;
   bool (*session_shared_texture_info)(void *, size_t *, uint32_t *,
                                       uint32_t *) = nullptr;
   bool (*paint)(void*, uint32_t, uint32_t) = nullptr;
@@ -87,6 +89,7 @@ struct ServoApi {
     RESOLVE(control_response, "session_control_response", !legacy_linux);
     RESOLVE(session_shared_texture_supported, "session_shared_texture_supported", false);
     RESOLVE(session_render_shared, "session_render_shared", false);
+    RESOLVE(session_copy_shared_frame, "session_copy_shared_frame", false);
     RESOLVE(session_shared_texture_info, "session_shared_texture_info", false);
     RESOLVE(session_new_with_user_agent, "session_new_with_user_agent", false);
     RESOLVE(select_tab, "session_select_tab", false);
