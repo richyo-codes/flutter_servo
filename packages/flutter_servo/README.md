@@ -4,34 +4,6 @@ Flutter Servo WebView embeds web content using Servo as an alternative to
 platform WebViews and Chromium on desktop. Android and iOS default to the
 system WebView.
 
-This is an independent, third-party community package. It is not affiliated
-with or endorsed by the Servo project.
-See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for Servo's license and
-the source revision used by the desktop backend.
-
-## Platform Compatibility
-
-| Platform | Engine | Status | Build notes |
-| --- | --- | --- | --- |
-| Linux (GTK3) | Servo | Supported | x64 and ARM64, standard Flutter |
-| Linux (GTK4) | Servo | Custom SDK | x64, requires the Flutter GTK4 fork |
-| Windows | Servo | Supported | x64 |
-| macOS | Servo | **Experimental** | Source build only. Headless rendering verified; Flutter presentation unverified. |
-| Android | System WebView | Default | No Servo build required |
-| Android 10+ (ARM64) | Servo | Preview | Opt in with the Servo AAR |
-| iOS | WKWebView | Default | No Servo build required |
-| Web | None | Unsupported | No browser backend |
-
-See [backend capabilities](https://github.com/richyo-codes/flutter_servo/blob/main/docs/backends.md), [macOS setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/macos.md)
-and the [Android Servo preview](https://github.com/richyo-codes/flutter_servo/blob/main/docs/android-servo.md).
-
-## Why Servo?
-
-[Servo](https://servo.org/about/) is a Rust web engine built for embedding.
-It offers a potentially smaller alternative to bundling Chromium, and safe
-Rust helps prevent classes of memory bugs. Bundle sizes vary by build, and
-Servo isn't a drop-in replacement for Chromium's web compatibility.
-
 ## Embed a Page
 
 Run `flutter pub add flutter_servo`, then initialize the package before
@@ -58,6 +30,31 @@ Future<void> main() async {
 
 For local content, replace `FlutterServoSurface.url` with
 `FlutterServoSurface.html` and pass HTML as `content`.
+
+Desktop builds compile Servo from source by default. On Linux and Windows,
+you can [use a precompiled library](#precompiled-servo) to skip that step.
+
+## Platform Compatibility
+
+| Platform | Engine | Status | Build notes |
+| --- | --- | --- | --- |
+| Linux | Servo | Supported | x64 and ARM64, standard Flutter |
+| Windows | Servo | Supported | x64 |
+| macOS | Servo | **Experimental** | Source build only. Headless rendering verified; Flutter presentation unverified. |
+| Android | System WebView | Default | No Servo build required |
+| Android 10+ (ARM64) | Servo | Preview | Opt in with the Servo AAR |
+| iOS | WKWebView | Default | No Servo build required |
+| Web | None | Unsupported | No browser backend |
+
+See [backend capabilities](https://github.com/richyo-codes/flutter_servo/blob/main/docs/backends.md), [macOS setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/macos.md)
+and the [Android Servo preview](https://github.com/richyo-codes/flutter_servo/blob/main/docs/android-servo.md).
+
+## Why Servo?
+
+[Servo](https://servo.org/about/) is a Rust web engine built for embedding.
+It offers a potentially smaller alternative to bundling Chromium, and safe
+Rust helps prevent classes of memory bugs. Bundle sizes vary by build, and
+Servo isn't a drop-in replacement for Chromium's web compatibility.
 
 ## Android Servo Preview
 
@@ -121,8 +118,17 @@ for offline setup and system requirements.
 ## Build and Test
 
 - [Known issues and workarounds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/known-issues.md)
-- [Linux GTK3 and GTK4 builds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/linux.md)
+- [Linux builds](https://github.com/richyo-codes/flutter_servo/blob/main/docs/linux.md)
 - [Windows setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/windows.md)
 - [Precompiled libraries, profiling, and desktop bridge](https://github.com/richyo-codes/flutter_servo/blob/main/docs/native-builds.md)
 - [Example browser and screen-reader tests](https://github.com/richyo-codes/flutter_servo/blob/main/docs/embedding-demos.md)
 - [CI artifacts and Linux packages](https://github.com/richyo-codes/flutter_servo/blob/main/docs/github-actions.md)
+
+## License and Affiliation
+
+Flutter Servo WebView is an independent community project. It is not
+affiliated with or endorsed by the Servo project.
+
+The Flutter plugin is licensed under the [MIT License](LICENSE).
+See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for Servo's license
+and the source revision we embed.
