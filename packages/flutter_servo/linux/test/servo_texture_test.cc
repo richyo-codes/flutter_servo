@@ -1,6 +1,8 @@
 // Include the implementation to inspect publication without a display server.
 #include "../servo_texture.cc"
 #include "../navigation_state.h"
+#include "../control_batch.h"
+#include "../rust_render_bridge.cc"
 
 #include <cstring>
 
@@ -223,8 +225,70 @@ static void navigation_only_notifies_changes() {
   state.clear();
 }
 
+struct EventBurst {
+  guint control_source_id = 0;
+  int remaining = 145;
+};
+
+static bool dispatch_one(EventBurst* burst) {
+  if (!burst->remaining) return false;
+  --burst->remaining;
+  return true;
+}
+
+static void drain_burst() {
+  EventBurst burst;
+  dispatch_batch<EventBurst, dispatch_one>(&burst);
+  g_assert_cmpint(burst.remaining, ==, 81);
+  for (int i = 0; i < 10 && burst.control_source_id; ++i)
+    g_main_context_iteration(nullptr, FALSE);
+  g_assert_cmpuint(burst.control_source_id, ==, 0);
+  g_assert_cmpint(burst.remaining, ==, 0);
+}
+
+static void late_frame_release() {
+  auto* bridge = g_new0(RustRenderBridge, 1);
+  bridge->handle = open_runtime(g_getenv("TEST_FRAME_RUNTIME"));
+  g_assert_nonnull(bridge->handle);
+  bridge->frame_free = resolve_symbol<FlutterServoFrameFreeFn>(
+      bridge->handle, "release_frame");
+  g_assert_nonnull(bridge->frame_free);
+  bridge->session_render_frame = [](void* session, uint32_t, uint32_t,
+                                    const uint8_t** pixels, size_t* size) {
+    static const uint8_t rgba[4] = {};
+    *pixels = rgba;
+    *size = sizeof(rgba);
+    return session;
+  };
+  bool released = false;
+  GBytes* frame = rust_render_bridge_render_frame(bridge, &released, 1, 1);
+  g_assert_nonnull(frame);
+  rust_render_bridge_free(bridge);
+  g_bytes_unref(frame);
+  g_assert_true(released);
+}
+
+static void context_ownership() {
+  static int deletes = 0;
+  epoxy_glDeleteTextures = [](GLsizei, const GLuint*) { ++deletes; };
+  g_autoptr(GObject) owner = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
+  g_autoptr(GObject) other = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
+  ServoTexture* texture = servo_texture_new(1, 1, "");
+  for (auto* current : {other, owner}) {
+    texture->texture_id = 7;
+    g_weak_ref_set(&texture->texture_context, owner);
+    retire_texture(texture, reinterpret_cast<GdkGLContext*>(current));
+    g_assert_cmpint(deletes, ==, current == owner ? 1 : 0);
+    g_assert_cmpuint(texture->texture_id, ==, 0);
+  }
+  g_object_unref(texture);
+}
+
 int main(int argc, char** argv) {
   g_test_init(&argc, &argv, nullptr);
+  g_test_add_func("/servo/control/drain-burst", drain_burst);
+  g_test_add_func("/servo/texture/late-release", late_frame_release);
+  g_test_add_func("/servo/texture/context-ownership", context_ownership);
   g_test_add_func("/servo/navigation/deduplicate", navigation_only_notifies_changes);
   g_test_add_func("/servo/texture/reuse-shared-storage", shared_storage_reused_until_resize);
   g_test_add_func("/servo/texture/import-fallback", failed_import_requests_fallback);

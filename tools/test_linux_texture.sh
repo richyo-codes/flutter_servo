@@ -14,8 +14,10 @@ engine_out="$(cd "$engine_out" && pwd)"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "$test_dir"' EXIT
 read -r -a pkg_flags <<< "$(pkg-config --cflags --libs "$pkg" epoxy)"
+export TEST_FRAME_RUNTIME="$test_dir/frame_runtime.so"
+"${CXX:-c++}" -shared -fPIC "$root/packages/flutter_servo/linux/test/frame_runtime.cc" -o "$TEST_FRAME_RUNTIME"
 "${CXX:-c++}" -std=c++14 -Wall -Werror -g "-D$define" "-I$engine_out" \
   "$root/packages/flutter_servo/linux/test/servo_texture_test.cc" \
   "-L$engine_out" "-Wl,-rpath,$engine_out" "-l$library" \
-  "${pkg_flags[@]}" -o "$test_dir/servo_texture_test"
+  "${pkg_flags[@]}" -ldl -o "$test_dir/servo_texture_test"
 "$test_dir/servo_texture_test"

@@ -164,6 +164,10 @@ jobs:
             flutter build linux --release
           fi
 
+      - name: Test Linux frame lifetime and control dispatch
+        if: matrix.gtk == 'gtk3'
+        run: bash tools/test_linux_texture.sh packages/flutter_servo/example/linux/flutter/ephemeral gtk3
+
       - name: Verify the native renderer and GTK linkage
         shell: bash
         run: |
