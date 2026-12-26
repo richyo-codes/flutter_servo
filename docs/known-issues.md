@@ -14,8 +14,11 @@ Set `$env:FLUTTER_SERVO_TRACE_STARTUP = '1'` to distinguish
 
 If Servo paints but cannot export a handle, the plugin switches to a CPU
 texture. Waiting for a page to paint does not trigger a switch. An import
-failure inside Flutter is not detected by this fallback. Resource lifetime
-during resize and shutdown still needs Windows hardware testing.
+failure inside Flutter is not detected by this fallback. Published descriptors
+retain an imported D3D resource across resize and shutdown, independently of
+Servo's surface ownership. The ownership policy has native regression tests;
+actual D3D import, cross-context synchronization and resize/shutdown behaviour
+still need Windows hardware testing.
 
 ## Slow first window on Windows with Impeller
 

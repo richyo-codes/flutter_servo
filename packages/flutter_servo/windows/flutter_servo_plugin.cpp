@@ -14,6 +14,9 @@
 #include <string>
 
 #include "../native/desktop_frame.h"
+#include "../native/frame_mailbox.h"
+#include <d3d11.h>
+#include <wrl/client.h>
 #include "rust_bridge.h"
 
 namespace flutter_servo {
@@ -85,31 +88,62 @@ struct TextureState {
   }
 };
 
-// Zero-copy GPU shared-texture state (Windows/D3D11). Pump() (platform thread)
-// stores the cached DXGI share handle and size of the latest rendered frame;
-// the descriptor callback (raster thread) reads them and hands the engine a
-// stable descriptor. Kept in its own shared_ptr so the callback outlives plugin
-// teardown, mirroring TextureState.
+// Each publication owns an imported D3D resource, not just a borrowed handle.
 struct SharedTextureState {
-  std::mutex mutex;
-  FlutterDesktopGpuSurfaceDescriptor latest{};
+  struct Frame {
+    FlutterDesktopGpuSurfaceDescriptor descriptor{};
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> resource;
+  };
+  servo_desktop::FrameMailbox<Frame> frames;
+  // Raster-thread-only lease. The engine reads descriptor fields even after
+  // invoking release_callback, so keep both metadata and resource until the
+  // next acquisition (or texture unregistration).
+  std::shared_ptr<const Frame> acquired;
+  Microsoft::WRL::ComPtr<ID3D11Device> device;
+
+  static std::shared_ptr<SharedTextureState> Create(
+      flutter::PluginRegistrarWindows *registrar) {
+    Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+    if (!registrar->GetGraphicsAdapter(adapter.GetAddressOf()))
+      return nullptr;
+    auto state = std::make_shared<SharedTextureState>();
+    if (FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN,
+                                nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
+                                state->device.GetAddressOf(), nullptr, nullptr)))
+      return nullptr;
+    return state;
+  }
 
   bool Publish(size_t handle, uint32_t width, uint32_t height) {
     if (!handle || !servo_desktop::ValidSize(width, height))
       return false;
-    std::lock_guard<std::mutex> lock(mutex);
-    latest.struct_size = sizeof(latest);
-    latest.handle = reinterpret_cast<void *>(handle);
-    latest.width = latest.visible_width = width;
-    latest.height = latest.visible_height = height;
-    latest.format = kFlutterDesktopPixelFormatBGRA8888;
+    const auto previous = frames.Acquire();
+    if (previous && previous->descriptor.handle == reinterpret_cast<void *>(handle) &&
+        previous->descriptor.width == width && previous->descriptor.height == height)
+      return true;
+    auto frame = std::make_shared<Frame>();
+    if (FAILED(device->OpenSharedResource(
+            reinterpret_cast<HANDLE>(handle),
+            __uuidof(ID3D11Texture2D),
+            reinterpret_cast<void **>(frame->resource.GetAddressOf()))))
+      return false;
+    D3D11_TEXTURE2D_DESC description{};
+    frame->resource->GetDesc(&description);
+    if (description.Width != width || description.Height != height ||
+        description.Format != DXGI_FORMAT_B8G8R8A8_UNORM)
+      return false;
+    auto &descriptor = frame->descriptor;
+    descriptor.struct_size = sizeof(descriptor);
+    descriptor.handle = reinterpret_cast<void *>(handle);
+    descriptor.width = descriptor.visible_width = width;
+    descriptor.height = descriptor.visible_height = height;
+    descriptor.format = kFlutterDesktopPixelFormatBGRA8888;
+    frames.Publish(std::move(frame));
     return true;
   }
 
-  void Clear() {
-    std::lock_guard<std::mutex> lock(mutex);
-    latest = {};
-  }
+  void Clear() { frames.Publish(nullptr); }
+
   const bool trace_startup = [] {
     wchar_t value[2] = {};
     return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
@@ -117,21 +151,15 @@ struct SharedTextureState {
   }();
   bool traced_acquire = false;
 
-  // Snapshot metadata together. The underlying DXGI resource is session-owned.
   const FlutterDesktopGpuSurfaceDescriptor *Obtain() {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!latest.handle)
+    acquired = frames.Acquire();
+    if (!acquired)
       return nullptr;
-    auto *descriptor = new FlutterDesktopGpuSurfaceDescriptor(latest);
-    descriptor->release_callback = [](void *context) {
-      delete static_cast<FlutterDesktopGpuSurfaceDescriptor *>(context);
-    };
-    descriptor->release_context = descriptor;
     if (trace_startup && !traced_acquire) {
       traced_acquire = true;
       std::fputs("servo-startup texture_acquired shared\n", stderr);
     }
-    return descriptor;
+    return &acquired->descriptor;
   }
 };
 
@@ -435,7 +463,9 @@ private:
         if (requested && bridge_->session_shared_texture_supported &&
             bridge_->session_shared_texture_supported(session_) &&
             bridge_->session_render_shared && bridge_->session_shared_texture_info) {
-          shared_state_ = std::make_shared<SharedTextureState>();
+          shared_state_ = SharedTextureState::Create(registrar_);
+        }
+        if (shared_state_) {
           texture_ = std::make_shared<flutter::TextureVariant>(
               flutter::GpuSurfaceTexture(
                   kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,

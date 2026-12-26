@@ -1,9 +1,53 @@
 #include "../desktop_frame.h"
+#include "../frame_mailbox.h"
 
 #include <cassert>
 #include <limits>
+#include <atomic>
+#include <thread>
+
+struct OwnedFrame {
+  int width;
+  int height;
+  std::shared_ptr<int> resource;
+};
+
+static void TestMailbox() {
+  servo_desktop::FrameMailbox<OwnedFrame> mailbox;
+  assert(!mailbox.Acquire());
+  auto resource = std::make_shared<int>(42);
+  std::weak_ptr<int> weak = resource;
+  mailbox.Publish(std::make_shared<OwnedFrame>(OwnedFrame{100, 200, resource}));
+  resource.reset();
+  auto acquired = mailbox.Acquire();
+  mailbox.Publish(std::make_shared<OwnedFrame>(
+      OwnedFrame{300, 600, std::make_shared<int>(43)}));
+  assert(acquired->width == 100 && acquired->height == 200);
+  assert(!weak.expired());
+  mailbox.Publish(nullptr);
+  assert(!mailbox.Acquire());
+  assert(*acquired->resource == 42);
+  acquired.reset();
+  assert(weak.expired());
+
+  std::atomic<bool> done{false};
+  std::thread publisher([&] {
+    for (int i = 1; i <= 10000; ++i) {
+      mailbox.Publish(std::make_shared<OwnedFrame>(
+          OwnedFrame{i, i * 2, nullptr}));
+      if (i % 10 == 0) mailbox.Publish(nullptr);
+    }
+    done.store(true);
+  });
+  do {
+    const auto frame = mailbox.Acquire();
+    if (frame) assert(frame->height == frame->width * 2);
+  } while (!done.load());
+  publisher.join();
+}
 
 int main() {
+  TestMailbox();
   using namespace servo_desktop;
   assert(ValidSize(16384, 4096));
   assert(!ValidSize(16384, 4097));
