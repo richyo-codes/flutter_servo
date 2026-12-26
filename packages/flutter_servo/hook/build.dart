@@ -88,6 +88,7 @@ void main(List<String> args) async {
           : FlutterRustBridgeBuildMode.release,
       features:
           input.config.code.targetOS == OS.linux ||
+              input.config.code.targetOS == OS.macOS ||
               input.config.code.targetOS == OS.windows
           ? const ['servo-engine']
           : const [],

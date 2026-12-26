@@ -80,7 +80,9 @@ FlutterServoBackend? resolveFlutterServoBackend(
   final mobile =
       target == TargetPlatform.android || target == TargetPlatform.iOS;
   final desktop =
-      target == TargetPlatform.linux || target == TargetPlatform.windows;
+      target == TargetPlatform.linux ||
+      target == TargetPlatform.macOS ||
+      target == TargetPlatform.windows;
   if (requested == FlutterServoBackend.auto) {
     return mobile
         ? FlutterServoBackend.webview

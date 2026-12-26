@@ -149,7 +149,7 @@ void main() {
       controls(TargetPlatform.iOS),
       isNot(contains(FlutterServoHostControl.geolocationDecision)),
     );
-    expect(controls(TargetPlatform.macOS), isEmpty);
+    expect(controls(TargetPlatform.macOS), linux);
     expect(
       FlutterServoBackend.servo.hostControls(platform: TargetPlatform.android),
       isEmpty,
@@ -197,6 +197,7 @@ void main() {
         TargetPlatform.android ||
         TargetPlatform.iOS => FlutterServoBackend.webview,
         TargetPlatform.linux ||
+        TargetPlatform.macOS ||
         TargetPlatform.windows => FlutterServoBackend.servo,
         _ => null,
       };

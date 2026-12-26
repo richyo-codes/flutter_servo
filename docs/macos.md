@@ -1,48 +1,59 @@
-# macOS backend notes
+# macOS Servo backend (experimental)
 
-Status: **engine-level feasibility proven** (2026-12-26, see below); no
-Flutter host layer yet. This document tracks what has been verified on macOS
-and what remains blocked.
+The Rust engine rendered and exported pixels on a Mac using software OpenGL.
+The new Flutter adapter has not yet been built or exercised on macOS. Do not
+treat a passing engine probe as proof that Flutter can present the texture.
 
-## 2026-12-26 — Engine-level feasibility, verified headless on a GPU-less VM
+## Build and verify
 
-Environment: VMware VM, macOS 15.8.3 (24H241), 4 cores / 8 GB, **no GPU**
-(VMware SVGA II, 3 MB VRAM, no Metal device). Debug dylib built with
-`cargo build --features servo-engine` (MacPorts rustc 1.100.1), 345 MB.
+Use a Mac with Flutter, Xcode, CocoaPods, and the Rust toolchain pinned by
+the package. This is a source build; the published Linux and Windows native
+archives do not contain macOS libraries. See [native probes](../tools/macos/README.md)
+for the headless checks.
 
-Probes (see `tools/macos/`):
+Test the plugin from a disposable macOS app, starting at the repository root:
 
-| Probe | Result |
-| --- | --- |
-| `dylib_probe` | `dlopen(RTLD_NOW)` OK; 29/29 `flutter_servo_*` exports resolve; clean `dlclose` |
-| `gl_probe` | Metal: **nil**. CGL: OK — `Apple Software Renderer`, and surfman negotiates a **GL 4.1 core** context off it |
-| `session_probe` | Session created in 82 ms; HTML loaded; first paint at 582 ms; RGBA export pixel-verified (a `#123456` page background round-tripped exactly as `12 34 56`); clean teardown |
+```sh
+package="$PWD/packages/flutter_servo"
+demo="$(mktemp -d)/servo_smoke"
+flutter create --platforms=macos "$demo"
+cd "$demo"
+flutter pub add "flutter_servo:{path: $package}"
+```
 
-Key findings:
+Replace the test app's `lib/main.dart` with:
 
-1. **Servo renders on GPU-less macOS via Apple's software OpenGL.** The
-   Flutter engine's Metal wall blocks Flutter UI presentation only —
-   surfman/Servo speak OpenGL, and macOS provides a software GL 4.1 renderer
-   ("Apple Software Renderer") that needs neither a GPU nor a WindowServer
-   connection (verified from a non-GUI SSH session).
-2. **The Flutter UI wall is scoped and understood.** On iOS,
-   `GetCoreAnimationLayerClass()` (`rendering_api_selection.mm`) hard-`FML_CHECK`s
-   `IsMetalAvailable()` at `FlutterView` init — the app aborts ~1.3 s after
-   launch on a Metal-less host (reproduced; crash reports
-   `Runner-2026-12-25-{151425,225256}.ips`). On macOS, `FlutterRenderer`
-   returns nil and logs "Could not acquire Metal device." — no abort, but no
-   rendering either. Either way: no on-screen pixels without Metal.
-3. **Consequence:** the macOS Servo integration can be functionally
-   validated headlessly (navigation, resize, input, frame export) on any Mac,
-   including GPU-less VMs and CI. Only on-screen Flutter presentation
-   requires real hardware — or a CI runner with a working Metal device
-   (GitHub's macOS runners qualify; Flutter's own iOS-simulator CI runs
-   there).
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:flutter_servo/flutter_servo.dart';
 
-## Remaining work (not started)
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FlutterServo.init();
+  runApp(const Directionality(
+    textDirection: TextDirection.ltr,
+    child: FlutterServoSurface.html(
+      content: '<body style="background:red"><button '
+          'onclick="document.body.style.background=\'blue\'">Change color</button>',
+      fallback: Text('Opening Servo'),
+    ),
+  ));
+}
+```
 
-- `macos/` host layer: podspec + ObjC plugin mirroring `windows/`, CPU
-  `PixelBufferTexture` presentation via the existing `render_rgba` path.
-- Runtime smoke of the full Flutter app (hardware-gated).
-- Optional: extend `session_probe` with real-URL navigation (needs proxy
-  args on `session_new`; `session_new` already accepts them).
+Run `flutter run -d macos`. Check the first red frame without pointer input,
+click the button for blue, resize the window, then close it. This tests channel
+registration, channel order in pixel conversion, input and lifecycle. Use a
+Metal-capable Mac for presentation. For network pages, the sandboxed host app
+also needs the outgoing network client entitlement.
+
+## Implementation
+
+The CocoaPods plugin opens the bundled native asset, registers a Flutter
+texture and pumps Servo on the main queue using coalesced wake notifications.
+It copies owned RGBA frames to Metal-compatible BGRA pixel buffers, respecting
+row stride. Flutter retains its own reference when acquiring a frame. This
+is not zero-copy rendering. IOSurface-backed GPU sharing is future work.
+
+The [shared desktop contract](desktop-backends.md) describes how this relates
+to the other desktop plugins.

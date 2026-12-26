@@ -89,6 +89,7 @@ class FlutterServoController {
     if (id < 0) throw RangeError.value(id);
     final surface = _attached;
     if ((defaultTargetPlatform != TargetPlatform.linux &&
+            defaultTargetPlatform != TargetPlatform.macOS &&
             defaultTargetPlatform != TargetPlatform.windows) ||
         _BackendSurfaceState._nativeOwner != surface ||
         surface._nativeKey.currentState?._textureId == null) {

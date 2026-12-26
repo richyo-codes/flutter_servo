@@ -5,9 +5,10 @@ The package and example require Flutter 3.47 or newer and Dart 3.13 or newer
 implementations. The default Android example requires API 24. The iOS runner
 targets iOS 15+ and awaits validation on macOS.
 
-The default `auto` policy uses Servo on Linux
-and Windows, and `webview_flutter` on Android/iOS. macOS and Flutter web currently
-report `unsupported-backend`; there is no silent engine substitution there.
+The default `auto` policy uses Servo on Linux, Windows and
+[experimental macOS](macos.md), and `webview_flutter` on Android/iOS.
+Flutter web reports `unsupported-backend`. macOS requires a source build;
+the desktop table below describes the validated Linux and Windows paths.
 
 | Capability | Linux and Windows | Android and iOS |
 | --- | --- | --- |

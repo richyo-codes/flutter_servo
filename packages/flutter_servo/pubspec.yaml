@@ -43,5 +43,7 @@ flutter:
         pluginClass: FlutterServoDownloads
       linux:
         pluginClass: FlutterServoPlugin
+      macos:
+        pluginClass: FlutterServoPlugin
       windows:
         pluginClass: FlutterServoPluginCApi
