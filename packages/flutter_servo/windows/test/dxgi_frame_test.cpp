@@ -28,12 +28,13 @@ int main() {
   HANDLE handle = nullptr;
   assert(SUCCEEDED(resource->GetSharedHandle(&handle)));
   assert(mutex->AcquireSync(0, 1000) == S_OK);
-  const uint32_t red[4] = {0xffff0000, 0xffff0000, 0xffff0000, 0xffff0000};
-  context->UpdateSubresource(source.Get(), 0, nullptr, red, 8, 0);
+  const uint32_t corners[4] = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff};
+  context->UpdateSubresource(source.Get(), 0, nullptr, corners, 8, 0);
   context->Flush();
   assert(mutex->ReleaseSync(0) == S_OK);
 
   flutter_servo::DxgiFrame snapshot;
+  assert(flutter_servo::InitializeDxgiBlit(consumer.Get()));
   assert(snapshot.Copy(consumer.Get(), handle, 2, 2));
   assert(snapshot.handle != handle);
   assert(mutex->AcquireSync(0, 1000) == S_OK);
@@ -55,7 +56,10 @@ int main() {
   context->CopyResource(staging.Get(), imported.Get());
   D3D11_MAPPED_SUBRESOURCE mapped{};
   assert(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-  assert(*static_cast<const uint32_t*>(mapped.pData) == red[0]);
+  const auto* top = static_cast<const uint32_t*>(mapped.pData);
+  const auto* bottom = top + mapped.RowPitch / sizeof(uint32_t);
+  assert(top[0] == corners[2] && top[1] == corners[3]);
+  assert(bottom[0] == corners[0] && bottom[1] == corners[1]);
   context->Unmap(staging.Get(), 0);
   std::puts("PASS: keyed DXGI handoff, producer reuse and independent pixels");
 }

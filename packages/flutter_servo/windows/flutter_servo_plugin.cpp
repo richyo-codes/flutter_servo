@@ -72,6 +72,10 @@ struct SharedTextureState {
                                 nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
                                 state->device.GetAddressOf(), nullptr, nullptr)))
       return nullptr;
+    if (!InitializeDxgiBlit(state->device.Get())) {
+      std::fputs("flutter_servo: DXGI blit setup failed; using CPU upload\n", stderr);
+      return nullptr;
+    }
     return state;
   }
 
