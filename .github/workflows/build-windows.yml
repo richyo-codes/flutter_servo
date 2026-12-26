@@ -81,6 +81,13 @@ jobs:
         env:
           REUSE_NATIVE_ASSETS: ${{ inputs.reuse_native_assets }}
         run: ./tools/build_windows.ps1 -Configuration Release -Probe -Prebuilt:($env:REUSE_NATIVE_ASSETS -eq 'true')
+      - name: Test shared desktop session contract
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          cl /EHsc /std:c++17 /W4 /WX tools\desktop_session_probe.cpp
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\desktop_session_probe.exe "$env:GITHUB_WORKSPACE\packages\flutter_servo\example\build\windows\x64\runner\Release\rust_lib_flutter_servo.dll"
       - name: Test Servo accessibility and host decisions
         timeout-minutes: 2
         shell: pwsh
