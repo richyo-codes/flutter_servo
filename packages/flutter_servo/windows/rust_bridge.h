@@ -43,6 +43,13 @@ struct RustBridge {
   char *(*take_control_event)(void *) = nullptr;
   void (*control_event_free)(char *) = nullptr;
   bool (*control_response)(void *, const char *) = nullptr;
+  // Optional zero-copy GPU shared-texture path (Windows/D3D11). Left null when
+  // the loaded library predates these exports; the plugin then falls back to
+  // CPU pixel readback via render_frame.
+  bool (*session_shared_texture_supported)(void *) = nullptr;
+  bool (*session_render_shared)(void *, uint32_t, uint32_t) = nullptr;
+  bool (*session_shared_texture_info)(void *, size_t *, uint32_t *,
+                                      uint32_t *) = nullptr;
 
 private:
   HMODULE module_ = nullptr;

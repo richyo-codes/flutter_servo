@@ -811,6 +811,65 @@ pub unsafe extern "C" fn flutter_servo_frame_free(frame: *mut c_void) {
     }
 }
 
+/// Whether this session renders through the hardware GPU context and can
+/// therefore export a shareable texture handle (the Windows/D3D11 zero-copy
+/// path). Returns false for the software fallback renderer.
+#[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_shared_texture_supported(
+    session: *mut c_void,
+) -> bool {
+    let Some(session) = session.cast::<ServoRenderSession>().as_ref() else {
+        return false;
+    };
+    guard("shared texture probe", false, || session.shared_texture_supported())
+}
+
+/// Render into the offscreen pbuffer without a CPU readback. The host imports
+/// the resulting frame through the handle reported by
+/// `flutter_servo_session_shared_texture_info`. Returns false when nothing
+/// painted or the session cannot render.
+#[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_render_shared(
+    session: *mut c_void,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Some(session) = session.cast::<ServoRenderSession>().as_mut() else {
+        return false;
+    };
+    let Some(size) = FrameSize::new(width, height) else {
+        return false;
+    };
+    guard("render shared", false, || session.render_shared(&size))
+}
+
+/// The cached DXGI share handle and size of the most recent frame produced by
+/// `flutter_servo_session_render_shared`. Returns false and leaves the out
+/// parameters untouched when no shareable surface is bound.
+#[no_mangle]
+pub unsafe extern "C" fn flutter_servo_session_shared_texture_info(
+    session: *mut c_void,
+    handle_out: *mut usize,
+    width_out: *mut u32,
+    height_out: *mut u32,
+) -> bool {
+    let Some(session) = session.cast::<ServoRenderSession>().as_ref() else {
+        return false;
+    };
+    if handle_out.is_null() || width_out.is_null() || height_out.is_null() {
+        return false;
+    }
+    match guard("shared texture info", None, || session.shared_texture_info()) {
+        Some((handle, width, height)) => {
+            *handle_out = handle;
+            *width_out = width;
+            *height_out = height;
+            true
+        }
+        None => false,
+    }
+}
+
 fn c_string<'a>(ptr: *const c_char) -> Option<&'a str> {
     if ptr.is_null() {
         return None;

@@ -6802,7 +6802,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "surfman"
 version = "0.14.0"
-source = "git+https://github.com/richyo-codes/surfman?rev=0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb#0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb"
+source = "git+https://github.com/richyo-codes/surfman?rev=fedba13709f4a1b5fc7a6b2579da02921e06e0ff#fedba13709f4a1b5fc7a6b2579da02921e06e0ff"
 dependencies = [
  "bitflags 2.13.1",
  "cfg_aliases",

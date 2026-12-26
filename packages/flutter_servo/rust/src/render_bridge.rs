@@ -314,6 +314,9 @@ struct ServoRenderSession {
     cookie_clear_pending: Rc<Cell<bool>>,
     cookie_clear_done: Rc<Cell<Option<u64>>>,
     rendering_context: Option<Rc<dyn RenderingContext>>,
+    // Concrete hardware context (Windows), kept alongside the trait object so
+    // the DXGI share handle of the rendered frame can be exported to the host.
+    gpu_context: Option<Rc<crate::gpu_context::GpuContext>>,
     servo: Option<Servo>,
     delegate: Rc<SessionDelegate>,
     webview: Option<WebView>,
@@ -352,9 +355,15 @@ impl ServoRenderSession {
             Ok("0") => false,
             _ => cfg!(target_os = "windows"),
         };
+        let mut gpu_context: Option<Rc<crate::gpu_context::GpuContext>> = None;
         let rendering_context: Rc<dyn RenderingContext> = if prefer_hardware {
             match crate::gpu_context::GpuContext::new(size) {
-                Ok(context) => Rc::new(context),
+                Ok(context) => {
+                    let rc: Rc<crate::gpu_context::GpuContext> = Rc::new(context);
+                    gpu_context = Some(Rc::clone(&rc));
+                    let ctx: Rc<dyn RenderingContext> = rc;
+                    ctx
+                }
                 Err(error) => {
                     render_log!("flutter_servo: hardware context unavailable: {error:?}");
                     Rc::new(
@@ -428,6 +437,7 @@ impl ServoRenderSession {
             ephemeral_storage,
             cookie_clear_done: Default::default(),
             rendering_context: Some(rendering_context),
+            gpu_context,
             servo: Some(servo),
             delegate,
             // Build the first WebView with the requested content. Starting a demo
@@ -802,6 +812,33 @@ impl ServoRenderSession {
         }
         self.rendered_frame_epoch = self.delegate.frame_epoch.get();
         Some(image)
+    }
+
+    /// Render into the offscreen pbuffer without reading it back over the CPU.
+    /// The host imports the resulting frame through the cached DXGI share handle
+    /// (see [`Self::shared_texture_info`]). Returns false when nothing painted.
+    fn render_shared(&mut self, size: &FrameSize) -> bool {
+        if !self.paint(size) {
+            return false;
+        }
+        // paint() leaves the framebuffer bound; flush so the GPU-side pixels are
+        // visible to the embedder context that samples the shared handle.
+        if let Some(rendering_context) = self.rendering_context.as_ref() {
+            rendering_context.gleam_gl_api().flush();
+        }
+        true
+    }
+
+    /// Whether this session renders through the hardware GPU context and can
+    /// therefore export a shareable texture handle.
+    fn shared_texture_supported(&self) -> bool {
+        self.gpu_context.is_some()
+    }
+
+    /// The cached DXGI share handle and size of the current rendered frame, or
+    /// `None` when hardware texture sharing is unavailable.
+    fn shared_texture_info(&self) -> Option<(usize, u32, u32)> {
+        self.gpu_context.as_ref()?.cached_shared_texture()
     }
 
     fn render_rgba(&mut self, width: u32, height: u32, out_rgba: *mut u8, out_len: usize) -> bool {

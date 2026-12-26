@@ -84,6 +84,53 @@ struct TextureState {
   }
 };
 
+// Zero-copy GPU shared-texture state (Windows/D3D11). Pump() (platform thread)
+// stores the cached DXGI share handle and size of the latest rendered frame;
+// the descriptor callback (raster thread) reads them and hands the engine a
+// stable descriptor. Kept in its own shared_ptr so the callback outlives plugin
+// teardown, mirroring TextureState.
+struct SharedTextureState {
+  std::atomic<uintptr_t> handle{0};
+  std::atomic<uint32_t> width{0};
+  std::atomic<uint32_t> height{0};
+  const bool trace_startup = [] {
+    wchar_t value[2] = {};
+    return GetEnvironmentVariableW(L"FLUTTER_SERVO_TRACE_STARTUP", value, 2) == 1 &&
+           value[0] == L'1';
+  }();
+  bool traced_acquire = false;
+
+  // Returns a descriptor pointing at the cached share handle, or nullptr when
+  // no frame has been rendered yet. The storage is a member so the pointer
+  // stays valid for the engine; release_callback is intentionally null because
+  // the handle is owned by the Servo session and stays valid until it is freed.
+  const FlutterDesktopGpuSurfaceDescriptor *Obtain() {
+    const uintptr_t current = handle.load(std::memory_order_acquire);
+    const uint32_t w = width.load(std::memory_order_acquire);
+    const uint32_t h = height.load(std::memory_order_acquire);
+    if (current == 0 || w == 0 || h == 0)
+      return nullptr;
+    descriptor_ = FlutterDesktopGpuSurfaceDescriptor{};
+    descriptor_.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
+    descriptor_.handle = reinterpret_cast<void *>(current);
+    descriptor_.width = w;
+    descriptor_.height = h;
+    descriptor_.visible_width = w;
+    descriptor_.visible_height = h;
+    descriptor_.format = kFlutterDesktopPixelFormatBGRA8888;
+    descriptor_.release_callback = nullptr;
+    descriptor_.release_context = nullptr;
+    if (trace_startup && !traced_acquire) {
+      traced_acquire = true;
+      std::fputs("servo-startup texture_acquired shared\n", stderr);
+    }
+    return &descriptor_;
+  }
+
+ private:
+  FlutterDesktopGpuSurfaceDescriptor descriptor_ = {};
+};
+
 struct WakeTarget {
   HWND window = nullptr;
   std::atomic<bool> queued{false};
@@ -208,6 +255,11 @@ private:
 
   void Shutdown() {
     closing_ = true;
+    // Invalidate the shared handle so the raster-thread descriptor callback
+    // stops handing the engine a handle whose backing surface is about to be
+    // destroyed by session_free() below.
+    if (shared_state_)
+      shared_state_->handle.store(0, std::memory_order_release);
     if (session_)
       bridge_->set_wake_callback(session_, nullptr, nullptr);
     if (wake_.window) {
@@ -238,27 +290,54 @@ private:
       return;
     const bool dirty = bridge_->poll(session_);
     if (dirty || force) {
-      auto frame = std::make_shared<Frame>();
-      frame->bridge = bridge_;
-      frame->width = width_;
-      frame->height = height_;
-      size_t length = 0;
-      frame->handle = bridge_->render_frame(session_, width_, height_,
-                                            &frame->pixels, &length);
-      if (frame->handle && frame->pixels &&
-          length == static_cast<size_t>(width_) * height_ * 4) {
-        {
-          std::lock_guard<std::mutex> lock(state_->mutex);
-          state_->frame = std::move(frame);
+      if (shared_state_) {
+        // Zero-copy path: render into the pbuffer and let the engine sample the
+        // cached DXGI share handle instead of reading the framebuffer back over
+        // the CPU. Only publish once a valid handle is available so the engine
+        // never imports a null surface.
+        size_t handle = 0;
+        uint32_t shared_width = 0, shared_height = 0;
+        if (bridge_->session_render_shared(session_, width_, height_) &&
+            bridge_->session_shared_texture_info(session_, &handle,
+                                                 &shared_width, &shared_height) &&
+            handle != 0) {
+          shared_state_->handle.store(static_cast<uintptr_t>(handle),
+                                      std::memory_order_release);
+          shared_state_->width.store(shared_width, std::memory_order_release);
+          shared_state_->height.store(shared_height, std::memory_order_release);
           if (state_->trace_startup && !state_->traced_publish) {
             state_->traced_publish = true;
-            std::fputs("servo-startup texture_published\n", stderr);
+            std::fputs("servo-startup texture_published shared\n", stderr);
+          }
+          registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
+          if (!has_frame_) {
+            has_frame_ = true;
+            Notify("frameAvailable");
           }
         }
-        registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
-        if (!has_frame_) {
-          has_frame_ = true;
-          Notify("frameAvailable");
+      } else {
+        auto frame = std::make_shared<Frame>();
+        frame->bridge = bridge_;
+        frame->width = width_;
+        frame->height = height_;
+        size_t length = 0;
+        frame->handle = bridge_->render_frame(session_, width_, height_,
+                                              &frame->pixels, &length);
+        if (frame->handle && frame->pixels &&
+            length == static_cast<size_t>(width_) * height_ * 4) {
+          {
+            std::lock_guard<std::mutex> lock(state_->mutex);
+            state_->frame = std::move(frame);
+            if (state_->trace_startup && !state_->traced_publish) {
+              state_->traced_publish = true;
+              std::fputs("servo-startup texture_published\n", stderr);
+            }
+          }
+          registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
+          if (!has_frame_) {
+            has_frame_ = true;
+            Notify("frameAvailable");
+          }
         }
       }
     }
@@ -333,10 +412,32 @@ private:
       }
       width_ = static_cast<uint32_t>(width);
       height_ = static_cast<uint32_t>(height);
+      // Dart calls createTexture before any content load, so this is the
+      // earliest safe point to create the Servo session and probe whether the
+      // zero-copy GPU shared-texture path is available.
+      std::string error;
+      if (!EnsureSession(error)) {
+        result->Error("session-create-failed", error);
+        return;
+      }
       if (texture_id_ < 0) {
-        texture_ = std::make_shared<flutter::TextureVariant>(
-            flutter::PixelBufferTexture(
-                [state = state_](size_t, size_t) { return state->Acquire(); }));
+        const bool shared = bridge_->session_shared_texture_supported &&
+            bridge_->session_shared_texture_supported(session_) &&
+            bridge_->session_render_shared && bridge_->session_shared_texture_info;
+        if (shared) {
+          shared_state_ = std::make_shared<SharedTextureState>();
+          texture_ = std::make_shared<flutter::TextureVariant>(
+              flutter::GpuSurfaceTexture(
+                  kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
+                  [state = shared_state_](size_t, size_t)
+                      -> const FlutterDesktopGpuSurfaceDescriptor * {
+                    return state->Obtain();
+                  }));
+        } else {
+          texture_ = std::make_shared<flutter::TextureVariant>(
+              flutter::PixelBufferTexture(
+                  [state = state_](size_t, size_t) { return state->Acquire(); }));
+        }
         texture_id_ =
             registrar_->texture_registrar()->RegisterTexture(texture_.get());
         if (texture_id_ < 0) {
@@ -344,8 +445,8 @@ private:
                         "Cannot register the Servo texture.");
           return;
         }
-      }
-      if (session_) {
+      } else {
+        // resizeTexture: re-render at the new size.
         ApplyViewportScale();
         Pump(true);
       }
@@ -560,6 +661,7 @@ private:
   std::unique_ptr<flutter::MethodChannel<Value>> channel_;
   std::shared_ptr<RustBridge> bridge_ = std::make_shared<RustBridge>();
   std::shared_ptr<TextureState> state_ = std::make_shared<TextureState>();
+  std::shared_ptr<SharedTextureState> shared_state_;
   std::shared_ptr<flutter::TextureVariant> texture_;
   void *session_ = nullptr;
   WakeTarget wake_;

@@ -91,6 +91,19 @@ bool RustBridge::Load(std::string &error) {
       GetProcAddress(module, "flutter_servo_session_set_viewport_scale");
   static_assert(sizeof(set_viewport_scale) == sizeof(viewport_address));
   std::memcpy(&set_viewport_scale, &viewport_address, sizeof(set_viewport_scale));
+  // Optional exports: resolved when present, left null otherwise so the plugin
+  // can fall back to the CPU pixel-buffer path when paired with an older DLL.
+#define OPTIONAL_SERVO_SYMBOL(field, name)                                    \
+  if (const auto address = GetProcAddress(module, "flutter_servo_" name)) {   \
+    static_assert(sizeof(field) == sizeof(address));                          \
+    std::memcpy(&field, &address, sizeof(address));                           \
+  }
+  OPTIONAL_SERVO_SYMBOL(session_shared_texture_supported,
+                        "session_shared_texture_supported")
+  OPTIONAL_SERVO_SYMBOL(session_render_shared, "session_render_shared")
+  OPTIONAL_SERVO_SYMBOL(session_shared_texture_info,
+                        "session_shared_texture_info")
+#undef OPTIONAL_SERVO_SYMBOL
   // Keep one process-lifetime reference: Flutter's raster thread can release
   // Rust-owned frames after plugin teardown, and Servo has global worker state.
   module_ = module;

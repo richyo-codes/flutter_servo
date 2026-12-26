@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dpi::PhysicalSize;
 use euclid::default::Size2D;
@@ -38,6 +39,12 @@ pub(crate) struct GpuContext {
     size: Cell<PhysicalSize<u32>>,
     gl: Rc<dyn Gl>,
     glow: Arc<glow::Context>,
+    // DXGI share handle (+ size) of the bound offscreen pbuffer, cached on the
+    // render thread so the host can import it cross-thread as a Flutter
+    // GpuSurfaceTexture. 0 means "no shareable surface bound".
+    shared_handle: AtomicUsize,
+    shared_width: AtomicUsize,
+    shared_height: AtomicUsize,
 }
 
 impl GpuContext {
@@ -112,6 +119,9 @@ impl GpuContext {
             size: Cell::new(size),
             gl,
             glow,
+            shared_handle: AtomicUsize::new(0),
+            shared_width: AtomicUsize::new(0),
+            shared_height: AtomicUsize::new(0),
         })
     }
 }
@@ -119,14 +129,65 @@ impl GpuContext {
 impl RenderingContext for GpuContext {
     fn prepare_for_rendering(&self) {
         let owner = self.owner.borrow();
-        let framebuffer = owner
+        let surface_info = owner
             .device
             .context_surface_info(&owner.context)
             .ok()
-            .flatten()
+            .flatten();
+        let framebuffer = surface_info
+            .as_ref()
             .and_then(|info| info.framebuffer_object)
             .map_or(0, |framebuffer| framebuffer.0.get());
         self.gl.bind_framebuffer(gl::FRAMEBUFFER, framebuffer);
+        #[cfg(windows)]
+        {
+            // Cache the DXGI share handle of the bound pbuffer so the host can
+            // hand it to the Flutter embedder as a GpuSurfaceTexture instead of
+            // reading the framebuffer back over the CPU. Updated on the render
+            // thread (which owns the EGL context); read cross-thread through
+            // cached_shared_texture().
+            let (handle, width, height) =
+                match owner.device.context_share_handle(&owner.context) {
+                    Some(handle) => {
+                        // Prefer the live surface size (device pixels) over the
+                        // cached GpuContext size. Servo resizes the pbuffer via
+                        // webview.resize() during prepare_for_render(), which may
+                        // not route through GpuContext::resize(), so self.size can
+                        // lag the real framebuffer (it starts at a fixed 800x600).
+                        let (width, height) = match surface_info.as_ref() {
+                            Some(info) => (
+                                info.size.width.max(0) as usize,
+                                info.size.height.max(0) as usize,
+                            ),
+                            None => {
+                                let size = self.size.get();
+                                (size.width as usize, size.height as usize)
+                            }
+                        };
+                        (handle as usize, width, height)
+                    }
+                    None => (0, 0, 0),
+                };
+            self.shared_handle.store(handle, Ordering::Relaxed);
+            self.shared_width.store(width, Ordering::Relaxed);
+            self.shared_height.store(height, Ordering::Relaxed);
+        }
+    }
+
+    /// The cached DXGI share handle and size of the offscreen render target, or
+    /// `None` when no shareable surface is bound. Safe to call from any thread.
+    /// On non-Windows platforms the handle is never cached, so this is always
+    /// `None`.
+    pub(crate) fn cached_shared_texture(&self) -> Option<(usize, u32, u32)> {
+        let handle = self.shared_handle.load(Ordering::Relaxed);
+        if handle == 0 {
+            return None;
+        }
+        Some((
+            handle,
+            self.shared_width.load(Ordering::Relaxed) as u32,
+            self.shared_height.load(Ordering::Relaxed) as u32,
+        ))
     }
 
     fn read_to_image(&self, rect: DeviceIntRect) -> Option<RgbaImage> {

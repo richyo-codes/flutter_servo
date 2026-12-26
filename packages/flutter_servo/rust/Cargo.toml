@@ -46,4 +46,4 @@ servo = { git = "https://github.com/richyo-codes/servo", rev = "8640f087431b3a8c
 
 [patch.crates-io]
 mozangle = { path = "vendor/mozangle" }
-surfman = { git = "https://github.com/richyo-codes/surfman", rev = "0e2cd47b6390eefb6d0ecbb927a34bc03fc0f2cb" }
+surfman = { git = "https://github.com/richyo-codes/surfman", rev = "fedba13709f4a1b5fc7a6b2579da02921e06e0ff" }
