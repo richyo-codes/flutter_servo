@@ -39,7 +39,7 @@ xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 /tmp/desktop_session_probe "$PWD/package
 Platform tests cover the parts the common probe cannot exercise:
 
 - Linux: `bash tools/test_linux_texture.sh packages/flutter_servo/example/linux/flutter/ephemeral gtk3` after a GTK3 build. Add `--gl` with a display or under `xvfb-run -a` to verify pixel order and texture deletion in a real GDK GL context alongside the mocked tests.
-- Windows: the browser workflow builds `windows/test/servo_texture_test.cpp` against Flutter's headers and releases CPU buffers out of order after resize and teardown. This does not test DXGI.
+- Windows: `windows/test/servo_texture_test.cpp` checks CPU buffer releases out of order after resize and teardown. The browser workflow also runs `windows/test/dxgi_frame_test.cpp` on two WARP devices to check keyed mutex handoff, frame ownership and vertical orientation. Neither test checks [on-screen presentation](windows.md#frame-delivery).
 - macOS: `bash tools/test_macos_texture.sh` uses the SDK at `FLUTTER_ROOT` after `flutter precache --macos`. It compiles the plugin and checks BGRA conversion, row padding, rejected frames and retained Core Video buffers without building Servo.
 
 The **macOS Servo** workflow runs the lightweight tests on relevant PRs.

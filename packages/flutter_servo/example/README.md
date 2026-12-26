@@ -20,7 +20,7 @@ consent, license-reader, documentation, video, and HTML controls pages. See the
 [demo guide](../../../docs/embedding-demos.md) for test steps and limitations.
 The login flow is mock-only; video playback depends on the native media backend.
 
-The Linux runner embeds Servo; Windows support is experimental. Android defaults
+The Linux and Windows runners embed Servo. Android defaults
 to WebView, with an optional Servo build. The [iOS example](../../../docs/ios.md)
 targets iOS 15+ using WKWebView, not Servo. See
 [backend selection](../../../docs/backends.md) for capabilities and limitations.

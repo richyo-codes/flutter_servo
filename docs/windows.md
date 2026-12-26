@@ -1,8 +1,7 @@
 # Windows builds
 
-The experimental Windows x64 backend embeds Servo in a Flutter pixel-buffer
-texture. It uses the standard Flutter Windows engine. GTK and the custom Linux
-Flutter SDK are not needed.
+Windows x64 uses Servo with the standard Flutter Windows engine. GTK and the
+custom Linux Flutter SDK are not needed.
 
 Servo tries an ANGLE D3D11 hardware context first and falls back to WARP if
 context creation fails. The `Servo graphics` startup line identifies the
@@ -10,17 +9,31 @@ selected renderer. To force WARP for comparison, set
 `$env:FLUTTER_SERVO_GPU_TEXTURES = '0'` before launching the browser or native
 probe. Remove that environment variable to restore automatic selection.
 
-Frames are read back to RGBA and passed to Flutter with an explicit release
-callback. Servo wakeups post
-coalesced messages to the platform thread; a 16 ms timer runs only during
-animation. Direct D3D texture sharing is not implemented yet.
+## Frame delivery
+
+By default the plugin reads frames back into CPU pixel buffers for Flutter.
+Servo can still render on the GPU. To try the experimental GPU transfer path,
+set these variables in PowerShell before launching the app:
+
+```powershell
+$env:FLUTTER_SERVO_DXGI = '1'
+$env:FLUTTER_SERVO_TRACE_STARTUP = '1'
+```
+
+The plugin copies each frame into a separate D3D11 texture, flipping it
+vertically for Flutter. This avoids CPU readback but is not zero-copy.
+Look for `texture_published shared gpu-copy` and `texture_acquired shared`.
+Check that text is upright, clicks land on the right controls and resizing
+still works. See [DXGI troubleshooting](known-issues.md#experimental-windows-texture-sharing)
+for fallback behavior.
 
 ## Example startup
 
 The Windows example uses Skia for Flutter's UI while
 [Flutter #191860](https://github.com/flutter/flutter/issues/191860) is open.
 This does not change Servo's ANGLE adapter or the renderer in other host apps.
-The browser builds its controls and viewport together on the first frame.
+The Windows example defers the toolbar and tabs until after the first frame
+so the viewport can start rendering first.
 
 Compare the two renderers from the repository root in PowerShell:
 
@@ -33,11 +46,10 @@ python tools/benchmark_browser_startup.py $app --runs 10
 Remove-Item Env:FLUTTER_SERVO_IMPELLER
 ```
 
-On Flutter 3.50.3 with a GTX 1080, the median time from texture publication
-to Flutter acquisition was 445 ms with Impeller and 32 ms with Skia. The
-median first Flutter shell frame was 688 ms versus 312 ms. These callbacks
-do not measure display presentation. Recheck after engine upgrades and
-remove the override once Impeller startup is comparable.
+Compare the first Flutter shell frame and the time from texture publication
+to acquisition. Neither callback measures when pixels appear on screen.
+Recheck after engine upgrades and remove the override once Impeller startup
+is comparable.
 
 ## Prerequisites
 
@@ -97,7 +109,8 @@ packages/flutter_servo/example/build/windows/x64/runner/Release/
 
 Run `flutter_servo_example.exe` from that directory. Distribute the entire
 directory, including DLLs and `data/`, not just the executable. Build and probe
-logs are in `logs/windows*.log`.
+logs are in `logs/windows*.log`. Before sharing them, redact local paths,
+device and driver details, viewport dimensions and any private URLs.
 
 For a debug Flutter session:
 
@@ -127,7 +140,7 @@ especially IME, clipboard, and shutdown, still needs validation on Windows.
 
 `Build Windows Browser` can run manually or through `Browser CI` and
 `Browser Release`. It builds a release bundle on `windows-2022`, runs the native
-probe, and uploads a versioned ZIP plus build logs. Tagged browser releases
+probe, and uploads a versioned ZIP without the build logs. Tagged browser releases
 include the ZIP when release publishing is enabled. Browser CI and Browser
 Release consume the Windows native archive built earlier in the same run.
 A standalone Windows browser run builds Servo from source.
