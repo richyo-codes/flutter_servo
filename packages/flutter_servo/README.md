@@ -1,14 +1,29 @@
 # flutter_servo
 
-Flutter Servo WebView embeds web content using Servo on Linux and Windows.
-It offers an alternative to platform WebViews and Chromium on desktop.
-Android and iOS default to the system WebView. An opt-in Android ARM64
-preview runs the example browser with Servo instead.
+Flutter Servo WebView embeds web content using Servo as an alternative to
+platform WebViews and Chromium on desktop. Android and iOS default to the
+system WebView.
 
 This is an independent, third-party community package. It is not affiliated
 with or endorsed by the Servo project.
 See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for Servo's license and
 the source revision used by the desktop backend.
+
+## Platform Compatibility
+
+| Platform | Engine | Status | Build notes |
+| --- | --- | --- | --- |
+| Linux (GTK3) | Servo | Supported | x64 and ARM64, standard Flutter |
+| Linux (GTK4) | Servo | Custom SDK | x64, requires the Flutter GTK4 fork |
+| Windows | Servo | Supported | x64 |
+| macOS | Servo | **Experimental** | Source build only. Headless rendering verified; Flutter presentation unverified. |
+| Android | System WebView | Default | No Servo build required |
+| Android 10+ (ARM64) | Servo | Preview | Opt in with the Servo AAR |
+| iOS | WKWebView | Default | No Servo build required |
+| Web | None | Unsupported | No browser backend |
+
+See [backend capabilities](https://github.com/richyo-codes/flutter_servo/blob/main/docs/backends.md), [macOS setup](https://github.com/richyo-codes/flutter_servo/blob/main/docs/macos.md)
+and the [Android Servo preview](https://github.com/richyo-codes/flutter_servo/blob/main/docs/android-servo.md).
 
 ## Why Servo?
 
