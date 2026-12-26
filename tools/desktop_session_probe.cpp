@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <thread>
 #ifdef _WIN32
+#include <filesystem>
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -41,15 +42,36 @@ static bool Verify(const ServoApi& api, void* session, uint32_t w, uint32_t h,
   return false;
 }
 
+#ifdef _WIN32
+static HMODULE LoadBundledDll(const std::filesystem::path& path) {
+  auto module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                                                     LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+  if (!module) {
+    const DWORD error = GetLastError();
+    std::fprintf(stderr, "Failed to load %ls (Windows error %lu)\n",
+                 path.filename().c_str(), error);
+  }
+  return module;
+}
+
+int wmain(int argc, wchar_t** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
   if (argc != 2) {
     std::fprintf(stderr, "Usage: desktop_session_probe ABSOLUTE_LIBRARY_PATH\n");
     return 2;
   }
   ServoApi api;
 #ifdef _WIN32
-  auto module = LoadLibraryExA(argv[1], nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
-                                                 LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+  const std::filesystem::path library = std::filesystem::absolute(argv[1]);
+  const auto bundle = library.parent_path();
+  // Surfman loads EGL by name after the initial DLL search has ended.
+  // Keep both ANGLE modules resident for the lifetime of this probe.
+  if (!LoadBundledDll(bundle / L"libGLESv2.dll") ||
+      !LoadBundledDll(bundle / L"libEGL.dll"))
+    return 2;
+  auto module = LoadBundledDll(library);
   if (!module) return 2;
   auto lookup = [module](const char* name) { return GetProcAddress(module, name); };
 #else
