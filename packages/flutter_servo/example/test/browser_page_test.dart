@@ -469,6 +469,33 @@ void main() {
     });
   }
 
+  testServoWidgets('links to Servo demos without fetching them at startup', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'createTexture' ||
+              call.method == 'resizeTexture') {
+            return 1;
+          }
+          return true;
+        });
+    await tester.pumpWidget(const ServoBrowserApp());
+    await tester.pump();
+    String content() => tester
+        .widget<FlutterServoSurface>(find.byType(FlutterServoSurface))
+        .content;
+    expect(content(), startsWith('data:text/html'));
+    expect(content(), contains('href="$servoDemosUrl"'));
+    await tester.tap(find.byKey(const ValueKey('demos-menu')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Servo demos'));
+    await tester.tap(find.text('Servo demos'));
+    await tester.pump();
+    expect(content(), servoDemosUrl);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final demo in BrowserDemo.values) {
     testServoWidgets('opens ${demo.id} as bundled HTML on a phone viewport', (
       tester,

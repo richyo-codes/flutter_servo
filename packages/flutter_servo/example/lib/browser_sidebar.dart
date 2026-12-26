@@ -11,7 +11,7 @@ class BrowserWorkspace extends StatelessWidget {
     required this.bookmarks,
     required this.address,
     required this.onRemove,
-    required this.onOpenBookmark,
+    required this.onOpenUrl,
     required this.onOpenDemo,
     required this.onClose,
     required this.child,
@@ -21,7 +21,7 @@ class BrowserWorkspace extends StatelessWidget {
   final List<String> bookmarks;
   final String address;
   final ValueChanged<String>? onRemove;
-  final ValueChanged<String> onOpenBookmark;
+  final ValueChanged<String> onOpenUrl;
   final ValueChanged<BrowserDemo> onOpenDemo;
   final VoidCallback onClose;
   final Widget child;
@@ -112,12 +112,24 @@ class BrowserWorkspace extends StatelessWidget {
       key: ValueKey(panel),
       padding: const EdgeInsets.all(8),
       itemCount: demos
-          ? BrowserDemo.values.length
+          ? BrowserDemo.values.length + 1
           : bookmarks.isEmpty
           ? 1
           : bookmarks.length,
       itemBuilder: (context, index) {
         if (demos) {
+          if (index == BrowserDemo.values.length) {
+            return ListTile(
+              leading: const Icon(Icons.public),
+              title: const Text('Servo demos'),
+              subtitle: const Text('demo.servo.org'),
+              selected: address == servoDemosUrl,
+              onTap: () {
+                if (!docked) onClose();
+                onOpenUrl(servoDemosUrl);
+              },
+            );
+          }
           final demo = BrowserDemo.values[index];
           final (icon, hint) = switch (demo) {
             BrowserDemo.controls => (
@@ -183,7 +195,7 @@ class BrowserWorkspace extends StatelessWidget {
           ),
           onTap: () {
             if (!docked) onClose();
-            onOpenBookmark(url);
+            onOpenUrl(url);
           },
         );
       },

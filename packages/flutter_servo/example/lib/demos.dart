@@ -1,3 +1,5 @@
+const servoDemosUrl = 'https://demo.servo.org/';
+
 /// Self-contained embedding fixtures. Only the video fetches remote resources.
 enum BrowserDemo {
   login('Login / consent', 'login'),

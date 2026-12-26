@@ -500,7 +500,8 @@ class _BrowserPageState extends State<BrowserPage> {
 
   static const _welcomeUrl =
       'data:text/html;charset=utf-8,<html><body><h1>Hello from Servo</h1>'
-      '<p>Rendered inside Flutter.</p></body></html>';
+      '<p>Rendered inside Flutter.</p>'
+      '<p><a href="$servoDemosUrl">Explore Servo demos</a></p></body></html>';
   late String _content = widget.initialUrl ?? _welcomeUrl;
   FlutterServoContentType _contentType = FlutterServoContentType.url;
   int _reloadRevision = 0;
@@ -1023,7 +1024,7 @@ class _BrowserPageState extends State<BrowserPage> {
                     onRemove: _bookmarkUpdateInFlight
                         ? null
                         : (url) => _toggleBookmark(remove: url),
-                    onOpenBookmark: _loadQuickSite,
+                    onOpenUrl: _loadQuickSite,
                     onOpenDemo: _openDemo,
                     onClose: () => setState(() => _panel = null),
                     child: Padding(
