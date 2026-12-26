@@ -21,6 +21,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   flutter::DartProject project(L"data");
+  // Avoid Impeller's Windows first-frame delay (flutter/flutter#191860).
+  // This only selects Flutter's renderer; Servo still uses ANGLE.
+  wchar_t impeller[2] = {};
+  const bool use_impeller =
+      GetEnvironmentVariableW(L"FLUTTER_SERVO_IMPELLER", impeller, 2) == 1 &&
+      impeller[0] == L'1';
+  project.set_impeller_switch(use_impeller ? flutter::ImpellerSwitch::Enabled
+                                           : flutter::ImpellerSwitch::Disabled);
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();

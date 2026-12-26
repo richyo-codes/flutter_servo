@@ -15,6 +15,30 @@ callback. Servo wakeups post
 coalesced messages to the platform thread; a 16 ms timer runs only during
 animation. Direct D3D texture sharing is not implemented yet.
 
+## Example startup
+
+The Windows example uses Skia for Flutter's UI while
+[Flutter #191860](https://github.com/flutter/flutter/issues/191860) is open.
+This does not change Servo's ANGLE adapter or the renderer in other host apps.
+The browser builds its controls and viewport together on the first frame.
+
+Compare the two renderers from the repository root in PowerShell:
+
+```powershell
+$app = 'packages/flutter_servo/example/build/windows/x64/runner/Release/flutter_servo_example.exe'
+Remove-Item Env:FLUTTER_SERVO_IMPELLER -ErrorAction SilentlyContinue
+python tools/benchmark_browser_startup.py $app --runs 10
+$env:FLUTTER_SERVO_IMPELLER = '1'
+python tools/benchmark_browser_startup.py $app --runs 10
+Remove-Item Env:FLUTTER_SERVO_IMPELLER
+```
+
+On Flutter 3.50.3 with a GTX 1080, the median time from texture publication
+to Flutter acquisition was 445 ms with Impeller and 32 ms with Skia. The
+median first Flutter shell frame was 688 ms versus 312 ms. These callbacks
+do not measure display presentation. Recheck after engine upgrades and
+remove the override once Impeller startup is comparable.
+
 ## Prerequisites
 
 Use Windows 10/11 x64 with:
