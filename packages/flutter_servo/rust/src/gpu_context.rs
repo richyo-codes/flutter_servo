@@ -124,6 +124,22 @@ impl GpuContext {
             shared_height: AtomicUsize::new(0),
         })
     }
+
+    /// The cached DXGI share handle and size of the offscreen render target, or
+    /// `None` when no shareable surface is bound. Safe to call from any thread.
+    /// On non-Windows platforms the handle is never cached, so this is always
+    /// `None`.
+    pub(crate) fn cached_shared_texture(&self) -> Option<(usize, u32, u32)> {
+        let handle = self.shared_handle.load(Ordering::Relaxed);
+        if handle == 0 {
+            return None;
+        }
+        Some((
+            handle,
+            self.shared_width.load(Ordering::Relaxed) as u32,
+            self.shared_height.load(Ordering::Relaxed) as u32,
+        ))
+    }
 }
 
 impl RenderingContext for GpuContext {
@@ -172,22 +188,6 @@ impl RenderingContext for GpuContext {
             self.shared_width.store(width, Ordering::Relaxed);
             self.shared_height.store(height, Ordering::Relaxed);
         }
-    }
-
-    /// The cached DXGI share handle and size of the offscreen render target, or
-    /// `None` when no shareable surface is bound. Safe to call from any thread.
-    /// On non-Windows platforms the handle is never cached, so this is always
-    /// `None`.
-    pub(crate) fn cached_shared_texture(&self) -> Option<(usize, u32, u32)> {
-        let handle = self.shared_handle.load(Ordering::Relaxed);
-        if handle == 0 {
-            return None;
-        }
-        Some((
-            handle,
-            self.shared_width.load(Ordering::Relaxed) as u32,
-            self.shared_height.load(Ordering::Relaxed) as u32,
-        ))
     }
 
     fn read_to_image(&self, rect: DeviceIntRect) -> Option<RgbaImage> {
