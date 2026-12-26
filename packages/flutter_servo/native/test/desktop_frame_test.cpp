@@ -76,9 +76,30 @@ static void TestMailbox() {
   publisher.join();
 }
 
+static void TestReadersOutliveMailbox() {
+  std::shared_ptr<const OwnedFrame> first, second;
+  std::weak_ptr<int> resource;
+  {
+    flutter_servo::FrameMailbox<OwnedFrame> mailbox;
+    mailbox.Publish(std::make_shared<OwnedFrame>(
+        OwnedFrame{100, 200, std::make_shared<int>(42)}));
+    first = mailbox.Acquire();
+    second = mailbox.Acquire();
+    assert(first && first == second);
+    resource = first->resource;
+  }
+  // A raster callback may finish after the texture has been unregistered.
+  second.reset();
+  assert(!resource.expired());
+  assert(*first->resource == 42);
+  first.reset();
+  assert(resource.expired());
+}
+
 int main() {
   TestAbiContract();
   TestMailbox();
+  TestReadersOutliveMailbox();
   using namespace flutter_servo;
   assert(ValidSize(16384, 4096));
   assert(!ValidSize(16384, 4097));
