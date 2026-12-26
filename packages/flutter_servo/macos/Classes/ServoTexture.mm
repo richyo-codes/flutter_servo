@@ -2,6 +2,7 @@
 #import <Accelerate/Accelerate.h>
 #include "frame_mailbox.h"
 #include "desktop_frame.h"
+#include <type_traits>
 
 using PixelBuffer = std::remove_pointer_t<CVPixelBufferRef>;
 
@@ -14,8 +15,8 @@ using PixelBuffer = std::remove_pointer_t<CVPixelBufferRef>;
   if (!pixels || !flutter_servo::ValidSize(width, height) ||
       length != size_t(width) * height * 4) return NO;
   CVPixelBufferRef buffer = nullptr;
-  NSDictionary* options = @{(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
-                            (id)kCVPixelBufferMetalCompatibilityKey: @YES};
+  NSDictionary* options = @{(__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey: @{},
+                            (__bridge NSString*)kCVPixelBufferMetalCompatibilityKey: @YES};
   if (CVPixelBufferCreate(nullptr, width, height, kCVPixelFormatType_32BGRA,
                           (__bridge CFDictionaryRef)options, &buffer) != kCVReturnSuccess)
     return NO;

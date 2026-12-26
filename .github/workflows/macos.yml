@@ -1,0 +1,61 @@
+name: macOS Servo
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_servo:
+        description: Build a Flutter app from source and probe its packaged Servo framework
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'packages/flutter_servo/macos/**'
+      - 'packages/flutter_servo/native/**'
+      - 'tools/test_macos_texture.sh'
+      - 'tools/desktop_session_probe.cpp'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-servo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter precache --macos
+      - name: Compile the adapter and test Core Video frame ownership
+        run: bash tools/test_macos_texture.sh
+      - name: Compile the desktop session probe
+        run: xcrun clang++ -std=c++17 -Wall -Wextra -Werror tools/desktop_session_probe.cpp -o "$RUNNER_TEMP/desktop_session_probe"
+      - uses: astral-sh/setup-uv@v7
+        if: inputs.build_servo
+        with:
+          enable-cache: false
+      - name: Build a disposable Flutter host
+        if: inputs.build_servo
+        env:
+          CARGO_BUILD_JOBS: 2
+          CARGO_INCREMENTAL: 0
+        run: |
+          uv python install 3.11
+          flutter create --platforms=macos "$RUNNER_TEMP/servo_smoke"
+          cd "$RUNNER_TEMP/servo_smoke"
+          flutter pub add "flutter_servo:{path: $GITHUB_WORKSPACE/packages/flutter_servo}"
+          flutter build macos --debug
+      - name: Verify bundled Servo through the public ABI
+        if: inputs.build_servo
+        timeout-minutes: 2
+        run: |
+          frameworks="$RUNNER_TEMP/servo_smoke/build/macos/Build/Products/Debug/servo_smoke.app/Contents/Frameworks"
+          test -s "$frameworks/flutter_servo.framework/flutter_servo"
+          "$RUNNER_TEMP/desktop_session_probe" "$frameworks/rust_lib_flutter_servo.framework/rust_lib_flutter_servo"

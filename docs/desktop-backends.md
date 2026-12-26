@@ -22,7 +22,27 @@ never retry it as an unrestricted load.
   frames through `frame_free` and control strings through `control_event_free`.
   Keep the module mapped while any callback can still run.
 
-Run `tools/desktop_session_probe.cpp` against a built desktop library to test
-the ABI, offline HTML pixels, navigation, resize, input acceptance and shutdown.
-Platform probes remain responsible for wake delivery, UI interaction and GPU
-presentation. The common probe does not load Flutter or test its texture registry.
+## Test coverage
+
+The shared frame test checks ABI symbol requirements, viewport limits, CPU
+fallback and frame ownership under concurrent publication. The session probe
+uses a real library: it verifies red pixels, clicks the document and checks
+for magenta, then navigates to blue and resizes. It does not load Flutter.
+
+```sh
+c++ -std=c++17 -pthread packages/flutter_servo/native/test/desktop_frame_test.cpp -o /tmp/desktop_frame_test
+/tmp/desktop_frame_test
+c++ -std=c++17 tools/desktop_session_probe.cpp -ldl -o /tmp/desktop_session_probe
+xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 /tmp/desktop_session_probe "$PWD/packages/flutter_servo/rust/target/debug/librust_lib_flutter_servo.so"
+```
+
+Platform tests cover the parts the common probe cannot exercise:
+
+- Linux: `bash tools/test_linux_texture.sh packages/flutter_servo/example/linux/flutter/ephemeral gtk3` after a GTK3 build. Add `--gl` with a display or under `xvfb-run -a` to verify pixel order and texture deletion in a real GDK GL context alongside the mocked tests.
+- Windows: the browser workflow builds `windows/test/servo_texture_test.cpp` against Flutter's headers and releases CPU buffers out of order after resize and teardown. This does not test DXGI.
+- macOS: `bash tools/test_macos_texture.sh` uses the SDK at `FLUTTER_ROOT` after `flutter precache --macos`. It compiles the plugin and checks BGRA conversion, row padding, rejected frames and retained Core Video buffers without building Servo.
+
+The **macOS Servo** workflow runs the lightweight tests on relevant PRs.
+Select `build_servo` on a manual run to build a disposable Flutter host and
+probe the packaged framework. This checks packaging, not on-screen presentation;
+follow the [macOS smoke test](macos.md) to verify the UI.
