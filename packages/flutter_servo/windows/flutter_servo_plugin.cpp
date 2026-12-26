@@ -82,14 +82,32 @@ struct SharedTextureState {
         previous->descriptor.width == width && previous->descriptor.height == height)
       return true;
     auto frame = std::make_shared<Frame>();
-    if (FAILED(device->OpenSharedResource(
-            reinterpret_cast<HANDLE>(handle),
-            __uuidof(ID3D11Texture2D),
-            reinterpret_cast<void **>(frame->resource.GetAddressOf()))))
+    const HRESULT hr = device->OpenSharedResource(
+        reinterpret_cast<HANDLE>(handle), __uuidof(ID3D11Texture2D),
+        reinterpret_cast<void **>(frame->resource.GetAddressOf()));
+    if (FAILED(hr)) {
+      std::fprintf(stderr, "flutter_servo: OpenSharedResource failed (0x%08lx)\n",
+                   static_cast<unsigned long>(hr));
       return false;
+    }
     D3D11_TEXTURE2D_DESC description{};
     frame->resource->GetDesc(&description);
+    if (trace_startup) {
+      std::fprintf(stderr,
+                   "flutter_servo: DXGI import %ux%u format=%u flags=0x%x samples=%u\n",
+                   description.Width, description.Height,
+                   static_cast<unsigned>(description.Format), description.MiscFlags,
+                   description.SampleDesc.Count);
+    }
+    // Surfman holds the mutex until unbind. Flutter cannot sample this
+    // surface while it remains bound as Servo's render target.
+    if (description.MiscFlags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) {
+      std::fputs("flutter_servo: DXGI keyed mutex requires an explicit handoff\n",
+                 stderr);
+      return false;
+    }
     if (description.Width != width || description.Height != height ||
+        description.SampleDesc.Count != 1 ||
         description.Format != DXGI_FORMAT_B8G8R8A8_UNORM)
       return false;
     auto &descriptor = frame->descriptor;
@@ -307,8 +325,6 @@ private:
       return false;
     if (path == flutter_servo::FramePath::Shared)
       return true;
-    if (shared_state_ && !RegisterCpuTexture())
-      return false;
     auto frame = std::make_shared<PixelFrame>();
     frame->bridge = bridge_;
     frame->width = width_;
@@ -320,6 +336,15 @@ private:
         length != static_cast<size_t>(width_) * height_ * 4)
       return false;
     state_->frames.Publish(std::move(frame));
+    // Do not replace the Flutter texture until a CPU frame is ready.
+    if (shared_state_) {
+      if (!RegisterCpuTexture()) {
+        std::fputs("flutter_servo: CPU texture registration failed\n", stderr);
+        return false;
+      }
+      std::fputs("flutter_servo: DXGI transfer unavailable; using CPU upload\n",
+                 stderr);
+    }
     return true;
   }
 

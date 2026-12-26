@@ -821,10 +821,10 @@ impl ServoRenderSession {
         if !self.paint(size) {
             return false;
         }
-        // paint() leaves the framebuffer bound; flush so the GPU-side pixels are
-        // visible to the embedder context that samples the shared handle.
+        // The consumer runs on another D3D device. Without an exported fence,
+        // finish producer writes before publishing; flush only submits them.
         if let Some(rendering_context) = self.rendering_context.as_ref() {
-            rendering_context.gleam_gl_api().flush();
+            rendering_context.gleam_gl_api().finish();
         }
         true
     }

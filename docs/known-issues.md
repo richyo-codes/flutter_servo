@@ -12,8 +12,13 @@ This changes how Flutter receives Servo frames, not whether Servo uses a GPU.
 Set `$env:FLUTTER_SERVO_TRACE_STARTUP = '1'` to distinguish
 `texture_acquired shared` from `texture_acquired upload`.
 
-If Servo paints but cannot export a handle, the plugin switches to a CPU
-texture. Waiting for a page to paint does not trigger a switch. An import
+If the page is black, restart with `$env:FLUTTER_SERVO_DXGI = '0'` to keep
+hardware rendering but transfer pixels through the CPU. A trace showing
+`texture_acquired shared` confirms descriptor delivery, not visible pixels.
+
+If Servo paints but cannot export a usable handle, the plugin switches to a CPU
+texture. This includes keyed-mutex surfaces that Servo still owns while
+rendering. Waiting for a page to paint does not trigger a switch. An import
 failure inside Flutter is not detected by this fallback. Published descriptors
 retain an imported D3D resource across resize and shutdown, independently of
 Servo's surface ownership. The ownership policy has native regression tests;
