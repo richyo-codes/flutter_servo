@@ -57,6 +57,12 @@ T resolve_symbol(void* handle, const char* name) {
   return reinterpret_cast<T>(dlsym(handle, name));
 }
 
+void* open_runtime(const char* path) {
+  // Raster-thread GBytes destructors can call frame_free after the bridge
+  // closes its loader reference. Keep the Rust runtime mapped until exit.
+  return dlopen(path, RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE);
+}
+
 gchar* resolve_library_path() {
   Dl_info info = {};
   if (dladdr(reinterpret_cast<void*>(&resolve_library_path), &info) == 0 ||
@@ -161,7 +167,7 @@ RustRenderBridge* rust_render_bridge_new() {
       return nullptr;
     }
 
-    handle = dlopen(library_path, RTLD_LAZY | RTLD_LOCAL);
+    handle = open_runtime(library_path);
     if (handle == nullptr) {
       g_warning("flutter_servo: rust bridge dlopen failed: %s", dlerror());
       return nullptr;

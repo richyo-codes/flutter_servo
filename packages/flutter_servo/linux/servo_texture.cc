@@ -22,6 +22,8 @@ struct _ServoTexture {
   bool trace_frames;
   GMutex buffer_mutex;
   GLuint texture_id;
+  GWeakRef texture_context;
+  EGLContext texture_egl_context;
   uint32_t texture_width;
   uint32_t texture_height;
   EGLDisplay consumer_display;
@@ -78,14 +80,27 @@ class ScopedMutexLock {
 
 }  // namespace
 
-static void servo_texture_dispose(GObject* object) {
-  ServoTexture* self = SERVO_TEXTURE(object);
-  if (self->texture_id != 0 && gdk_gl_context_get_current() != nullptr) {
+static void retire_texture(ServoTexture* self, GdkGLContext* current) {
+  g_autoptr(GObject) owner = static_cast<GObject*>(g_weak_ref_get(&self->texture_context));
+  // Never bind a raster context on another thread. If it isn't current,
+  // leave its resources to the GL share group's teardown.
+  if (self->texture_id && current && owner == G_OBJECT(current) &&
+      self->texture_egl_context == eglGetCurrentContext()) {
     glDeleteTextures(1, &self->texture_id);
   }
+  g_weak_ref_set(&self->texture_context, nullptr);
+  self->texture_egl_context = EGL_NO_CONTEXT;
   self->texture_id = 0;
   self->texture_width = 0;
   self->texture_height = 0;
+}
+
+static void servo_texture_dispose(GObject* object) {
+  ServoTexture* self = SERVO_TEXTURE(object);
+  {
+    const ScopedMutexLock lock(&self->buffer_mutex);
+    retire_texture(self, gdk_gl_context_get_current());
+  }
   G_OBJECT_CLASS(servo_texture_parent_class)->dispose(object);
 }
 
@@ -101,6 +116,7 @@ static void servo_texture_finalize(GObject* object) {
     self->back_buffer = nullptr;
   }
   g_mutex_clear(&self->buffer_mutex);
+  g_weak_ref_clear(&self->texture_context);
 
   G_OBJECT_CLASS(servo_texture_parent_class)->finalize(object);
 }
@@ -115,6 +131,15 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
   ServoTexture* self = SERVO_TEXTURE(texture);
   const ScopedMutexLock lock(&self->buffer_mutex);
   self->consumer_display = eglGetCurrentDisplay();
+  GdkGLContext* current = gdk_gl_context_get_current();
+  if (self->texture_id) {
+    g_autoptr(GObject) owner = static_cast<GObject*>(g_weak_ref_get(&self->texture_context));
+    if (owner != reinterpret_cast<GObject*>(current) ||
+        self->texture_egl_context != eglGetCurrentContext()) {
+      retire_texture(self, current);
+      self->upload_pending = true;
+    }
+  }
   if (!self->shared_frame && !self->published_bytes && !self->front_buffer) {
     return FALSE;
   }
@@ -144,6 +169,8 @@ static gboolean servo_texture_populate(FlTextureGL* texture,
     if (self->texture_id == 0) {
       return FALSE;
     }
+    g_weak_ref_set(&self->texture_context, current);
+    self->texture_egl_context = eglGetCurrentContext();
     glBindTexture(GL_TEXTURE_2D, self->texture_id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -216,6 +243,7 @@ static void servo_texture_init(ServoTexture* self) {
   self->back_buffer = nullptr;
   self->published_bytes = nullptr;
   g_mutex_init(&self->buffer_mutex);
+  g_weak_ref_init(&self->texture_context, nullptr);
   self->texture_id = 0;
   self->texture_width = 0;
   self->texture_height = 0;
