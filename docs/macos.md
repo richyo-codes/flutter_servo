@@ -1,15 +1,24 @@
 # macOS Servo backend (experimental)
 
 The Rust engine rendered and exported pixels on a Mac using software OpenGL.
-The new Flutter adapter has not yet been built or exercised on macOS. Do not
-treat a passing engine probe as proof that Flutter can present the texture.
+On-screen presentation in Flutter remains unverified. The plugin builds
+Servo from source; there is no precompiled macOS archive.
+
+## What the tests cover
+
+- The [native probes](../tools/macos/README.md) check the Rust library and
+  rendered pixels without Flutter.
+- The **macOS Servo** workflow compiles the adapter and tests Core Video
+  pixel conversion and buffer ownership. A manual run with `build_servo`
+  enabled also builds a disposable Flutter app and probes its packaged Rust
+  framework. It does not launch the app.
+- The manual check below exercises the Flutter texture, input and window
+  lifecycle on a Mac.
 
 ## Build and verify
 
-Use a Mac with Flutter, Xcode, CocoaPods, and the Rust toolchain pinned by
-the package. This is a source build; the published Linux and Windows native
-archives do not contain macOS libraries. See [native probes](../tools/macos/README.md)
-for the headless checks.
+Use a Metal-capable Mac with Flutter, Xcode, CocoaPods, and the Rust toolchain
+pinned by the package.
 
 Test the plugin from a disposable macOS app, starting at the repository root:
 
@@ -53,7 +62,7 @@ The CocoaPods plugin opens the bundled native asset, registers a Flutter
 texture and pumps Servo on the main queue using coalesced wake notifications.
 It copies owned RGBA frames to Metal-compatible BGRA pixel buffers, respecting
 row stride. Flutter retains its own reference when acquiring a frame. This
-is not zero-copy rendering. IOSurface-backed GPU sharing is future work.
+is not zero-copy rendering. The plugin does not share GPU textures directly.
 
 The [shared desktop contract](desktop-backends.md) describes how this relates
 to the other desktop plugins.

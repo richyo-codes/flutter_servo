@@ -104,11 +104,14 @@ hooks:
 
 ## Desktop bridge
 
-Dart sends commands over the `flutter_servo` method channel. The Linux and
-Windows plugins manage Flutter textures and call the Rust renderer through
-its C ABI in the same process. No Dart/Rust binding generation is needed.
+Dart sends commands over the `flutter_servo` method channel. The Linux,
+Windows and [experimental macOS](macos.md) plugins manage Flutter textures
+and call the Rust renderer through its C ABI in the same process. No
+Dart/Rust binding generation is needed.
 
 The native assets hook uses `flutter_rust_bridge_hooks` for Cargo builds,
 including build locking and short Windows paths. After changing the C ABI,
-update both desktop plugins, rebuild the native library and restart the app.
-If using a precompiled archive, replace it or switch to a source build first.
+update the [shared symbol table](../packages/flutter_servo/native/servo_api.h)
+and affected adapters, rebuild the native library and restart the app.
+Replace any outdated precompiled archive or switch to a source build.
+See [desktop plugin conventions and tests](desktop-backends.md).
