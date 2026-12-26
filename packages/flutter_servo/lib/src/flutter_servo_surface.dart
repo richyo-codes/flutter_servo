@@ -1157,6 +1157,18 @@ class _FlutterServoSurfaceState extends State<FlutterServoSurface> {
   }
 
   static Future<void> _handlePlatformMethodCall(MethodCall call) async {
+    if (call.method == 'textureReplaced') {
+      final ids = call.arguments;
+      if (ids is! List || ids.length != 2 || ids[0] is! int) return;
+      final replacement = ids[1];
+      if (replacement is! int || replacement < 0) return;
+      for (final listener in _loadStateListeners.toList()) {
+        if (listener.mounted && listener._textureId == ids[0]) {
+          listener.setState(() => listener._textureId = replacement);
+        }
+      }
+      return;
+    }
     if (call.method == 'frameAvailable') {
       for (final listener in _loadStateListeners.toList()) {
         if (listener.mounted && !listener._hasFrame) {

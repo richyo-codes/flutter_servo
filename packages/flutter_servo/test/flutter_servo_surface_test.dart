@@ -548,6 +548,41 @@ void main() {
     },
   );
 
+  testServoWidgets('only replaces the active texture on GPU fallback', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'createTexture' || call.method == 'resizeTexture') {
+        return 1;
+      }
+      return true;
+    });
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FlutterServoSurface.html(
+          content: '<p>Page</p>',
+          fallback: SizedBox(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<Texture>(find.byType(Texture)).textureId, 1);
+    for (final id in [2, 3]) {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('textureReplaced', [1, id]),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(tester.widget<Texture>(find.byType(Texture)).textureId, 2);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testServoWidgets('accepts retained frame notification while reattaching', (
     tester,
   ) async {

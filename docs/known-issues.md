@@ -4,6 +4,19 @@ These observations apply to the desktop Servo backend pinned in
 [Cargo.toml](../packages/flutter_servo/rust/Cargo.toml).
 They do not describe the mobile system WebView.
 
+## Experimental Windows texture sharing
+
+The Windows plugin uses CPU pixel buffers by default. To test DXGI sharing,
+set `$env:FLUTTER_SERVO_DXGI = '1'` in PowerShell before launching the app.
+This changes how Flutter receives Servo frames, not whether Servo uses a GPU.
+Set `$env:FLUTTER_SERVO_TRACE_STARTUP = '1'` to distinguish
+`texture_acquired shared` from `texture_acquired upload`.
+
+If Servo paints but cannot export a handle, the plugin switches to a CPU
+texture. Waiting for a page to paint does not trigger a switch. An import
+failure inside Flutter is not detected by this fallback. Resource lifetime
+during resize and shutdown still needs Windows hardware testing.
+
 ## Slow first window on Windows with Impeller
 
 Servo can finish loading before Flutter displays the window. If the startup
