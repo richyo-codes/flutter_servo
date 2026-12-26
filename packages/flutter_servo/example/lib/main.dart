@@ -508,6 +508,11 @@ class _BrowserPageState extends State<BrowserPage> {
   _ViewportMode _viewportMode = _ViewportMode.desktop;
   List<String> _bookmarks = const [];
   BrowserPanel? _panel;
+  // Progressive UI: render the Servo surface first and defer the browser
+  // chrome until after the first texture frame rasterizes, so the first
+  // frame compiles far fewer shaders (Windows startup is raster-bound).
+  final GlobalKey _viewportKey = GlobalKey(debugLabel: 'servo-viewport');
+  bool _deferChrome = true;
 
   void _togglePanel(BrowserPanel panel) {
     setState(() => _panel = _panel == panel ? null : panel);
@@ -524,6 +529,11 @@ class _BrowserPageState extends State<BrowserPage> {
     _addresses[_currentTab] = _content;
     FocusManager.instance.addEarlyKeyEventHandler(_handleBrowserKeyEvent);
     _bookmarksReady = _loadBookmarks();
+    // Reveal the browser chrome once the first Servo texture frame has had
+    // time to rasterize on its own (see _deferChrome).
+    Future.delayed(const Duration(milliseconds: 500), () {
+      if (mounted) setState(() => _deferChrome = false);
+    });
   }
 
   @override
@@ -960,7 +970,7 @@ class _BrowserPageState extends State<BrowserPage> {
           body: SafeArea(
             child: Column(
               children: [
-                if (Platform.isLinux || Platform.isWindows)
+                if (!_deferChrome && (Platform.isLinux || Platform.isWindows))
                   _TabStrip(
                     tabs: _tabs,
                     current: _currentTab,
@@ -976,6 +986,7 @@ class _BrowserPageState extends State<BrowserPage> {
                       _tabs.insert(to, _tabs.removeAt(from));
                     }),
                   ),
+                if (!_deferChrome)
                 _BrowserToolbar(
                   addressController: _addressController,
                   onEdit: (text) => _drafts[_currentTab] = text,
@@ -1012,6 +1023,7 @@ class _BrowserPageState extends State<BrowserPage> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                       child: _BrowserViewport(
+                        key: _viewportKey,
                         controller: _surfaceController,
                         content: _content,
                         contentType: _contentType,
@@ -1464,6 +1476,7 @@ class _BrowserToolbar extends StatelessWidget {
 
 class _BrowserViewport extends StatelessWidget {
   const _BrowserViewport({
+    super.key,
     required this.controller,
     required this.content,
     required this.contentType,
