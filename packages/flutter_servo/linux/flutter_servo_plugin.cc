@@ -16,6 +16,7 @@
 #include "rust_render_bridge.h"
 #include "servo_texture.h"
 #include "navigation_state.h"
+#include "control_batch.h"
 
 #define FLUTTER_SERVO_PLUGIN(obj) \
   (G_TYPE_CHECK_INSTANCE_CAST((obj), flutter_servo_plugin_get_type(), \
@@ -33,6 +34,7 @@ struct _FlutterServoPlugin {
   gchar* https_proxy_uri;
   gchar* no_proxy;
   guint frame_source_id;
+  guint control_source_id;
 #if GTK_MAJOR_VERSION == 3
   GtkWidget* frame_widget;
   guint tick_id;
@@ -61,15 +63,14 @@ static void send_frame_available(FlutterServoPlugin* self) {
                                   nullptr, nullptr, nullptr, nullptr);
 }
 
-static void dispatch_control_events(FlutterServoPlugin* self) {
-  for (int i = 0; i < 64; i++) {
-    g_autofree gchar* event = rust_render_bridge_take_control_event(
-        self->rust_render_bridge, self->session);
-    if (!event) break;
-    g_autoptr(FlValue) args = fl_value_new_string(event);
-    fl_method_channel_invoke_method(self->method_channel, "embedderControl",
-                                    args, nullptr, nullptr, nullptr);
-  }
+static bool dispatch_control_event(FlutterServoPlugin* self) {
+  g_autofree gchar* event = rust_render_bridge_take_control_event(
+      self->rust_render_bridge, self->session);
+  if (!event) return false;
+  g_autoptr(FlValue) args = fl_value_new_string(event);
+  fl_method_channel_invoke_method(self->method_channel, "embedderControl",
+                                  args, nullptr, nullptr, nullptr);
+  return true;
 }
 
 // GTK3 uses GLX on X11, while Servo binds EGL on the same platform thread.
@@ -148,7 +149,7 @@ static gboolean pump_servo_frame(gpointer user_data) {
     render_texture(self);
   }
   update_load_progress(self);
-  dispatch_control_events(self);
+  dispatch_batch<FlutterServoPlugin, dispatch_control_event>(self);
   if (self->load_progress != kFailedLoadProgress &&
       (self->wake_fd < 0 || rust_render_bridge_is_animating(
           self->rust_render_bridge, self->session))) {
@@ -838,6 +839,10 @@ static FlMethodResponse* handle_notify_key_event(FlutterServoPlugin* self,
 static void flutter_servo_plugin_dispose(GObject* object) {
   ScopedServoGraphics graphics;
   FlutterServoPlugin* self = FLUTTER_SERVO_PLUGIN(object);
+  if (self->control_source_id) {
+    g_source_remove(self->control_source_id);
+    self->control_source_id = 0;
+  }
   if (self->wake_source_id != 0) {
     g_source_remove(self->wake_source_id);
     self->wake_source_id = 0;

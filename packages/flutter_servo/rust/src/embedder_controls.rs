@@ -21,6 +21,38 @@ pub(crate) struct Controls {
 
 static NEXT_CONTROL_ID: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_updates_do_not_displace_live_decisions() {
+        let mut controls = Controls::default();
+        controls
+            .events
+            .push_back(json!({"type":"navigationRequest","id":1}));
+        controls.cancel_event("select", "hideSelect", 2);
+        for id in 3..1000 {
+            controls.events.push_back(json!({"type":"select","id":id}));
+            controls.cancel_event("select", "hideSelect", id);
+            controls.queue_ime(json!({"type":"ime","id":id}));
+        }
+        assert_eq!(controls.events.len(), 3);
+        assert_eq!(controls.events[0]["type"], "navigationRequest");
+        assert_eq!(controls.events[1]["id"], 2);
+        assert_eq!(controls.events[2]["id"], 999);
+    }
+
+    #[test]
+    fn permission_notices_are_bounded() {
+        let mut controls = Controls::default();
+        for id in 0..1000 {
+            controls.permission_denied(id.to_string());
+        }
+        assert_eq!(controls.events.len(), 64);
+    }
+}
+
 struct PendingNavigation {
     id: u64,
     created: Instant,
@@ -36,6 +68,22 @@ impl Drop for PendingNavigation {
 }
 
 impl Controls {
+    // A control cancelled before delivery needs neither a show nor a hide.
+    // Preserve hides for earlier IDs already visible to the host.
+    fn cancel_event(&mut self, kind: &str, hide: &str, id: u64) {
+        let count = self.events.len();
+        self.events.retain(|e| e["type"] != kind || e["id"] != id);
+        if self.events.len() == count {
+            self.events.push_back(json!({"type":hide,"id":id}));
+        }
+    }
+
+    fn queue_ime(&mut self, update: Value) {
+        self.events
+            .retain(|e| e["type"] != "ime" && e["type"] != "hideIme");
+        self.events.push_back(update);
+    }
+
     pub fn request_unload(&mut self, request: servo::AllowOrDenyRequest) {
         if self.unload.is_some() {
             request.deny();
@@ -67,9 +115,7 @@ impl Controls {
     pub fn cancel_unload(&mut self) {
         if let Some((id, request)) = self.unload.take() {
             request.deny();
-            self.events.retain(|e| e["type"] != "beforeUnload");
-            self.events
-                .push_back(json!({"type":"hideBeforeUnload","id":id}));
+            self.cancel_event("beforeUnload", "hideBeforeUnload", id);
         }
     }
 
@@ -83,6 +129,10 @@ impl Controls {
         }
     }
     pub fn permission_denied(&mut self, feature: String) {
+        // Only advisory notifications may be dropped, never pending decisions.
+        if self.events.len() >= 64 {
+            return;
+        }
         if !self
             .events
             .iter()
@@ -249,8 +299,7 @@ impl Controls {
                     .unwrap_or_else(|| NEXT_CONTROL_ID.fetch_add(1, Ordering::Relaxed));
                 self.ime = Some((ime.id(), id));
                 let rect = ime.position();
-                self.events
-                    .push_back(json!({"type": "ime", "id": id, "text": ime.text(),
+                self.queue_ime(json!({"type": "ime", "id": id, "text": ime.text(),
                     "cursor": ime.insertion_point(), "multiline": ime.multiline(),
                     "inputType": format!("{:?}", ime.input_method_type()),
                     "show": ime.allow_virtual_keyboard(),
@@ -281,7 +330,7 @@ impl Controls {
         }
         if self.ime.is_some_and(|(current, _)| current == id) {
             self.ime = None;
-            self.events.push_back(json!({"type": "hideIme"}));
+            self.queue_ime(json!({"type": "hideIme"}));
         }
         if self.menu.as_ref().is_some_and(|(_, menu)| menu.id() == id) {
             self.dismiss_menu();
@@ -311,8 +360,7 @@ impl Controls {
     pub fn cancel_transient(&mut self) {
         self.hide_tooltip();
         if let Some((id, _)) = self.select.take() {
-            self.events.retain(|e| e["type"] != "select");
-            self.events.push_back(json!({"type":"hideSelect","id":id}));
+            self.cancel_event("select", "hideSelect", id);
         }
     }
 
@@ -375,9 +423,7 @@ impl Controls {
     pub fn cancel_dialog(&mut self) {
         if let Some((id, _, dialog)) = self.dialog.take() {
             dialog.dismiss();
-            self.events.retain(|event| event["type"] != "scriptDialog");
-            self.events
-                .push_back(json!({"type":"hideScriptDialog","id":id}));
+            self.cancel_event("scriptDialog", "hideScriptDialog", id);
         }
     }
 
@@ -409,8 +455,7 @@ impl Controls {
     fn dismiss_menu(&mut self) {
         if let Some((id, menu)) = self.menu.take() {
             menu.dismiss();
-            self.events
-                .push_back(json!({"type": "hideContextMenu", "id": id}));
+            self.cancel_event("contextMenu", "hideContextMenu", id);
         }
     }
 
