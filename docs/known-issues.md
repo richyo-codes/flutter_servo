@@ -51,8 +51,9 @@ Click an unfocused HTML `<select>` on a freshly loaded page. The first click
 can focus the control but immediately dismiss its picker. **Click the same
 control again** to open it.
 
-The Linux native probe received `hideSelect` on the first click without
-Flutter involved. See [Servo issue #50239](https://github.com/servo/servo/issues/50239)
+The Linux native probe reproduced the dismissal without Flutter. If Servo
+closes the picker before the host receives it, the bridge drops both the
+open and close events. See [Servo issue #50239](https://github.com/servo/servo/issues/50239)
 and [proposed fix #50649](https://github.com/servo/servo/pull/50649).
 
 To check a rebuilt Linux debug library from the repository root:
@@ -63,9 +64,9 @@ xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 python3 tools/test_servo_accessibility.p
   --single-click-select
 ```
 
-The strict check expects the picker to open on the first click. The regular
-`--form-controls` check allows one retry, so a passing result there does not
-confirm a fix.
+The strict check clicks an unfocused picker once. The regular
+`--form-controls` check focuses the picker before clicking to test grouped
+options, disabled items and selection changes independently of this issue.
 
 ## Some HTML tooltips do not appear
 

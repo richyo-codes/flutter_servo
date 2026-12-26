@@ -282,7 +282,8 @@ def main(library_path):
         if "--form-controls" in sys.argv or "--single-click-select" in sys.argv:
             move = bind("session_notify_mouse_move", boolean, pointer,
                         ctypes.c_int32, ctypes.c_int32)
-            assert load(session, b"""
+            strict = "--single-click-select" in sys.argv
+            forms = b"""
               <title>Forms</title>
               <img alt="Hover help" style="position:fixed;inset:0;width:100%;height:100%;background:#123456">
               <select style="position:fixed;left:10px;top:10px;width:220px;height:60px"
@@ -290,21 +291,31 @@ def main(library_path):
                 <option>Paper</option>
                 <optgroup label="Colors"><option disabled>Red</option><option>Blue</option></optgroup>
               </select>
-            """)
+            """
+            # Servo #50239 can dismiss a picker during focus. If the bridge
+            # coalesces show and hide, neither event reaches the host.
+            if not strict:
+                forms += b"""
+                  <script>
+                    const picker = document.querySelector('select');
+                    picker.focus();
+                    if (document.activeElement === picker) document.title = 'Picker focused';
+                  </script>
+                """
+            assert load(session, forms)
+            if not strict:
+                wait_for(lambda e: True if e["title"] == "Picker focused" else None,
+                         "select focus", "title")
             click_painted_control(bytes.fromhex("123456"), "tooltip target", click=False)
             assert move(session, 380, 80)
             wait_for(lambda e: e if e.get("text") == "Hover help" else None, "tooltip", "tooltip")
             assert move(session, 30, 35)
             wait_for(lambda e: e if e.get("text") is None else None, "tooltip dismissal", "tooltip")
             assert bind("session_focus_webview", boolean, pointer)(session)
-            # Servo 0.9 hides the first picker if mousedown changes focus (#50239).
-            for _ in range(1 if "--single-click-select" in sys.argv else 2):
-                assert button(session, 30, 35, 0, True)
-                assert button(session, 30, 35, 0, False)
-                select = wait_for(lambda e: e if e["type"] in ("select", "hideSelect") else None,
-                                  "grouped select", None)
-                if select["type"] == "select":
-                    break
+            assert button(session, 30, 35, 0, True)
+            assert button(session, 30, 35, 0, False)
+            select = wait_for(lambda e: e if e["type"] in ("select", "hideSelect") else None,
+                              "grouped select", None)
             assert select["type"] == "select", select
             assert select["selected"] == [0] and select["items"][1]["label"] == "Colors"
             assert select["items"][2]["disabled"]
