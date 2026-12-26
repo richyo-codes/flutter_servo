@@ -1,5 +1,9 @@
 # Browser startup and scrolling benchmarks
 
+On Windows, use the [Skia and Impeller comparison](windows.md#example-startup).
+Compare the first shell frame as well as texture acquisition: Flutter can
+acquire a texture before the runner shows the window.
+
 Build the Linux release example with the instrumented plugin, then run from
 the repository root:
 

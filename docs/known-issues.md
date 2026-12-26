@@ -4,6 +4,26 @@ These observations apply to the desktop Servo backend pinned in
 [Cargo.toml](../packages/flutter_servo/rust/Cargo.toml).
 They do not describe the mobile system WebView.
 
+## Slow first window on Windows with Impeller
+
+Servo can finish loading before Flutter displays the window. If the startup
+trace shows a long gap between `texture_published` and `texture_acquired`,
+[compare Flutter renderers](windows.md#example-startup) before changing
+Servo's rendering settings. See [Flutter #191860](https://github.com/flutter/flutter/issues/191860).
+
+The example uses Skia by default. Set `FLUTTER_SERVO_IMPELLER=1` to retest
+Impeller. This switch belongs to the example runner, not the plugin.
+Other Windows apps can test Skia by adding this line after constructing
+`flutter::DartProject project` in `windows/runner/main.cpp`, before creating
+the Flutter view:
+
+```cpp
+project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
+```
+
+Rebuild the app and compare on the same machine. This changes Flutter's UI
+renderer, not Servo's GPU selection.
+
 ## Dropdowns can take two clicks
 
 Click an unfocused HTML `<select>` on a freshly loaded page. The first click
