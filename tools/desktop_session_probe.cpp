@@ -68,8 +68,14 @@ int main(int argc, char** argv) {
   if (!session) return 1;
   char url[512] = {};
   bool back = false, forward = false;
-  bool ok = api.set_html(session, "<!doctype html><style>html{background:red}</style>") &&
+  bool ok = api.set_html(session, "<!doctype html><style>html{background:red}</style>"
+                                   "<script>document.onclick=()=>document.documentElement"
+                                   ".style.background='magenta'</script>") &&
             Verify(api, session, 640, 360, 255, 0) &&
+            api.focus(session) && api.mouse_move(session, 100, 100) &&
+            api.mouse_button(session, 100, 100, 0, true) &&
+            api.mouse_button(session, 100, 100, 0, false) &&
+            Verify(api, session, 640, 360, 255, 255) &&
             api.set_html(session, "<!doctype html><style>html{background:blue}</style>") &&
             Verify(api, session, 640, 360, 0, 255) &&
             Verify(api, session, 320, 180, 0, 255) &&

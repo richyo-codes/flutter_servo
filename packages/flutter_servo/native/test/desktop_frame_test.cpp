@@ -1,10 +1,37 @@
 #include "../desktop_frame.h"
 #include "../frame_mailbox.h"
+#include "../servo_api.h"
 
 #include <cassert>
 #include <limits>
 #include <atomic>
 #include <thread>
+
+static void TestAbiContract() {
+  flutter_servo::ServoApi api;
+  // Only symbol presence is tested; the real session probe calls the exports.
+  const char* excluded = "";
+  const auto lookup = [&](const char* name) -> void (*)() {
+    if (std::strcmp(name, excluded) == 0) return nullptr;
+    return +[] {};
+  };
+  assert(!api.LoadSymbols(lookup));
+  assert(api.session_render_shared);
+  excluded = "flutter_servo_session_render_shared";
+  assert(!api.LoadSymbols(lookup));
+  assert(!api.session_render_shared);
+  excluded = "flutter_servo_session_render_frame";
+  const char* missing = api.LoadSymbols(lookup);
+  assert(missing && std::strcmp(missing, excluded) == 0);
+  assert(!api.LoadSymbols(lookup, true));
+  assert(!api.render_frame && api.render_rgba);
+  excluded = "flutter_servo_session_render_rgba";
+  missing = api.LoadSymbols(lookup, true);
+  assert(missing && std::strcmp(missing, excluded) == 0);
+  excluded = "flutter_servo_session_set_html";
+  assert(api.LoadSymbols(lookup));
+  assert(api.LoadSymbols(lookup, true));
+}
 
 struct OwnedFrame {
   int width;
@@ -47,6 +74,7 @@ static void TestMailbox() {
 }
 
 int main() {
+  TestAbiContract();
   TestMailbox();
   using namespace flutter_servo;
   assert(ValidSize(16384, 4096));
