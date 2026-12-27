@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'flutter_servo'
-  s.version = '0.3.0'
+  s.version = '0.4.0'
   s.summary = 'Servo WebView for Flutter.'
   s.homepage = 'https://github.com/richyo-codes/flutter_servo'
   s.license = { :type => 'MIT', :file => '../LICENSE' }

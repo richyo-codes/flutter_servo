@@ -1,11 +1,22 @@
-## Unreleased
+## 0.4.0
 
-* **Breaking:** Remove the template helpers `FlutterServo.greet`,
-  `mvpInitialUrl` and `mvpInitialHtml`. Supply your own URL or HTML instead.
-
-* Add an opt-in Android ARM64 Servo backend and example browser build
-  with HTTP(S), HTML, navigation, page events, touch and basic keyboard input.
-  Android WebView remains the default.
+* **Breaking:** Remove `FlutterServo.greet`, `FlutterServo.mvpInitialUrl` and
+  `FlutterServo.mvpInitialHtml`. Pass your own URL or HTML to
+  `FlutterServoSurface.url` or `FlutterServoSurface.html` instead.
+* **Desktop:** Share frame validation and native API bindings across plugins.
+  Drop pending control events that Servo cancels before delivery.
+* **Windows:** Set `FLUTTER_SERVO_DXGI=1` to try GPU frame transfers without
+  CPU readback. CPU pixel buffers remain the default.
+* **Linux:** Keep frame release callbacks available during teardown and
+  guard OpenGL texture deletion.
+* **Android:** Add an opt-in Servo preview for ARM64 devices running Android
+  10 or later. It supports URLs, local HTML, navigation, page events, touch
+  and basic keyboard input. The system WebView remains the default.
+* **macOS:** Add an experimental, source-only Servo plugin. Headless rendering
+  has been verified, but Flutter presentation has not.
+* **Example browser:** Press F12 on desktop to run JavaScript and inspect
+  console output. The browser also enables JavaScript dialogs and uses Skia
+  by default on Windows to reduce startup delay.
 
 ## 0.3.0
 
