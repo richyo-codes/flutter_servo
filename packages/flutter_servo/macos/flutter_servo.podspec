@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.source_files = 'Classes/**/*'
   s.dependency 'FlutterMacOS'
   s.platform = :osx, '10.15'
-  s.frameworks = 'CoreVideo', 'Accelerate'
+  s.frameworks = 'CoreVideo', 'Accelerate', 'FlutterMacOS'
   s.requires_arc = true
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
